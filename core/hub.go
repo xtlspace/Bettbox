@@ -111,6 +111,7 @@ func handleStopListener() bool {
 	defer runLock.Unlock()
 	isRunning = false
 	listener.StopListener()
+	resetOverlays(tunnel.Proxies(), tunnel.Providers())
 	toolbox.FlushTrafficStats()
 	return true
 }
@@ -119,19 +120,28 @@ func handleGetIsInit() bool {
 	return isInit
 }
 
-func handleForceGc(forceFreeOSMemory, purge bool) {
-	go func() {
-		log.Infoln("[APP] Request force GC, forceFreeOSMemory=%t", forceFreeOSMemory)
+var forceGcMu sync.Mutex
+
+func freeCoreMemory(purge bool) {
+	tryUnloadGeoData()
+	runtime.GC()
+	debug.FreeOSMemory()
+	if purge {
+		purgeNativeMemory()
+	}
+}
+
+func handleForceGc(forceFreeOSMemory, purge bool) bool {
+	forceGcMu.Lock()
+	defer forceGcMu.Unlock()
+	log.Infoln("[APP] Request force GC, forceFreeOSMemory=%t, purge=%t", forceFreeOSMemory, purge)
+	if forceFreeOSMemory {
+		freeCoreMemory(purge)
+	} else {
 		tryUnloadGeoData()
-		if forceFreeOSMemory {
-			debug.FreeOSMemory()
-			if purge {
-				purgeNativeMemory()
-			}
-		} else {
-			runtime.GC()
-		}
-	}()
+		runtime.GC()
+	}
+	return true
 }
 
 func handleShutdown() bool {
@@ -165,9 +175,11 @@ func handleValidateConfig(params *ValidateConfigParams) string {
 		if err != nil {
 			return err.Error()
 		}
-		if constant.DefaultTestURL == params.Setup.TestURL {
+		if constant.DefaultTestURL == params.Setup.TestURL && len(overlayProxies(prepared.cfg.Proxies, prepared.cfg.Providers)) == 0 {
 			storePreparedSetup(prepared)
+			return ""
 		}
+		closeOverlays(prepared.cfg.Proxies, prepared.cfg.Providers)
 		return ""
 	}
 	return validateProfileContent([]byte(params.Data), params.AgeSecretKey)
@@ -390,8 +402,12 @@ func handleChangeProxy(data string, fn func(string string)) {
 	}()
 }
 
+func getTrafficNow() (int64, int64) {
+	return statistic.DefaultManager.NowTraffic(state.CurrentState.OnlyStatisticsProxy)
+}
+
 func handleGetTraffic() string {
-	up, down := statistic.DefaultManager.NowTraffic(state.CurrentState.OnlyStatisticsProxy)
+	up, down := getTrafficNow()
 	traffic := map[string]int64{
 		"up":   up,
 		"down": down,
@@ -795,7 +811,14 @@ func ensureLogSubscriber() {
 		return
 	}
 	logSubscriber = log.Subscribe()
+	pending := make(chan logEntry, 256)
 	go func() {
+		for entry := range pending {
+			sendMessage(Message{Type: LogMessage, Data: entry})
+		}
+	}()
+	go func() {
+		defer close(pending)
 		for logData := range logSubscriber {
 			if logData.LogLevel < log.Level() {
 				continue
@@ -807,11 +830,10 @@ func ensureLogSubscriber() {
 					continue
 				}
 			}
-			message := &Message{
-				Type: LogMessage,
-				Data: entry,
+			select {
+			case pending <- entry:
+			default:
 			}
-			sendMessage(*message)
 		}
 	}()
 }
@@ -849,7 +871,7 @@ func handleGetCountryCode(ip string, fn func(value string)) {
 	go func() {
 		runLock.Lock()
 		defer runLock.Unlock()
-		codes := mmdb.IPInstance().LookupCode(net.ParseIP(ip))
+		codes := mmdb.LookupCode(net.ParseIP(ip))
 		if len(codes) == 0 {
 			fn("")
 			return
@@ -1026,7 +1048,14 @@ func handleSetState(params string) {
 }
 
 func configSnippet(rawCfg *config.RawConfig) map[string]any {
+	proxies := make([]string, 0, len(rawCfg.Proxy))
+	for _, proxy := range rawCfg.Proxy {
+		if name, ok := proxy["name"].(string); ok {
+			proxies = append(proxies, name)
+		}
+	}
 	return map[string]any{
+		"proxies":        proxies,
 		"proxy-groups":   rawCfg.ProxyGroup,
 		"rules":          rawCfg.Rule,
 		"rule-providers": rawCfg.RuleProvider,
@@ -1353,10 +1382,10 @@ func handleSuspend(mode int) bool {
 			_ = c.Close()
 			return true
 		})
+		resetOverlays(tunnel.Proxies(), tunnel.Providers())
 		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
 
-		debug.FreeOSMemory()
-		purgeNativeMemory()
+		freeCoreMemory(true)
 		currentSuspendMode = 1
 
 	case 2:
@@ -1367,8 +1396,7 @@ func handleSuspend(mode int) bool {
 		pauseHealthChecks()
 		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
 		toolbox.SuspendTrafficStats(true)
-		debug.FreeOSMemory()
-		purgeNativeMemory()
+		freeCoreMemory(true)
 		currentSuspendMode = 2
 
 	case 0:

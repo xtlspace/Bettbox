@@ -21,7 +21,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart';
+import 'package:path/path.dart' hide windows;
 import 'package:restart_app/restart_app.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -35,8 +35,15 @@ import 'common/common.dart';
 import 'common/dav_client.dart';
 import 'common/profile_recovery.dart';
 import 'models/models.dart';
+import 'views/config/network.dart' show showVpnRestartTip;
 import 'views/profiles/override_profile.dart';
 import 'views/proxies/common.dart' show cancelDelayTests, delayTest;
+
+class _RecoveryApplyException implements Exception {
+  const _RecoveryApplyException(this.error);
+
+  final Object error;
+}
 
 class AppController {
   int? lastProfileModified;
@@ -57,6 +64,7 @@ class AppController {
   int _coreGeneration = 0;
   int _setupGeneration = 0;
   String? _loadedProfileId;
+  String? _prunedOverlay;
   final Set<String> _updatingProfileIds = {};
   final Lock _bundleLock = Lock();
   final Set<String> _pendingBundleIds = {};
@@ -73,12 +81,19 @@ class AppController {
   AppController(this.context, WidgetRef ref) : _ref = ref;
 
   DateTime _lastModeChangeTime = DateTime.fromMillisecondsSinceEpoch(0);
+  Mode? _appliedMode;
+
+  bool get _closeConnectionsOnSwitch => system.isAndroid
+      ? _ref.read(vpnSettingProvider).quickResponse
+      : _ref.read(appSettingProvider).closeConnections;
 
   void scheduleIdleGc({Duration delay = const Duration(seconds: 2)}) {
     _idleGcTimer?.cancel();
     _idleGcTimer = Timer(delay, () {
       _idleGcTimer = null;
-      unawaited(clashCore.requestGc(forceFreeOSMemory: true));
+      unawaited(
+        clashCore.requestGc(forceFreeOSMemory: true, purge: system.isAndroid),
+      );
     });
   }
 
@@ -348,9 +363,7 @@ class AppController {
           _ref.read(groupsProvider.notifier).value = groups;
         }
 
-        await Future.delayed(const Duration(seconds: 2));
-        if (version != _backgroundLoadVersion) return;
-        await clashCore.requestGc(forceFreeOSMemory: true);
+        scheduleIdleGc();
       } catch (e) {
         commonPrint.warn('Background load failed: $e');
       }
@@ -396,6 +409,7 @@ class AppController {
     final params = await globalState.getSetupParams(
       pathConfig: realPatchConfig,
     );
+    await globalState.stageColdStartScript(params.scriptedConfig);
     _cancelDelayTests();
     var result = await clashCore.setupConfig(params);
     var message = result.message;
@@ -412,6 +426,7 @@ class AppController {
           ? await globalState.writeBundledManagedConfig(currentProfile)
           : '';
       if (!managed || fallbackScripted.isNotEmpty) {
+        await globalState.stageColdStartScript(fallbackScripted);
         result = await clashCore.setupConfig(
           params.copyWith(scriptedConfig: fallbackScripted),
         );
@@ -419,6 +434,7 @@ class AppController {
       }
     }
     if (message.isNotEmpty) throw message;
+    _appliedMode = realPatchConfig.mode;
     _applyGlobalSelection(result.global);
     _loadedProfileId = currentProfile.id;
     if (system.isDesktop) {
@@ -429,7 +445,23 @@ class AppController {
       currentProfileProvider.select((state) => state?.profileLastModified),
     );
     _setupGeneration = _coreGeneration;
+    await globalState.commitColdStartScript(currentProfile.id);
+    _pruneOverlay();
     return true;
+  }
+
+  void _pruneOverlay() {
+    final ids = [
+      for (final node in _ref.read(nodesProvider))
+        if (node.isOverlay) node.id,
+    ];
+    final key = ids.join(',');
+    if (key == _prunedOverlay) return;
+    unawaited(
+      clashCore
+          .pruneOverlay(ids)
+          .then<void>((_) => _prunedOverlay = key, onError: (_) {}),
+    );
   }
 
   void _applyGlobalSelection(String global) {
@@ -805,6 +837,7 @@ class AppController {
             bundle: latestBundle.copyWith(
               report: generated.bundle?.report ?? latestBundle.report,
               failures: generated.bundle?.failures ?? const {},
+              scriptKey: generated.bundle?.scriptKey,
             ),
           ),
         );
@@ -831,14 +864,13 @@ class AppController {
   }) async {
     final profile = _ref.read(profilesProvider).getProfile(id);
     if (profile == null || profile.bundle == null) return;
-    if ((scriptId == null) != profile.isManaged) {
+    if (scriptId != profile.scriptId) {
       await generateBundle(
         id,
         update: (profile) => profile.copyWith(scriptId: scriptId),
       );
       return;
     }
-    setProfile(profile.copyWith(scriptId: scriptId));
     if (regenerate) await generateBundle(id);
   }
 
@@ -876,6 +908,21 @@ class AppController {
       if (scripts.findScript(profile.scriptId) != null) continue;
       unawaited(safeRun(() => updateBundleScript(profile.id, null)));
     }
+    syncScriptBundles();
+  }
+
+  String _bundleScriptKey(Script script) =>
+      '${script.id}:${script.digest}:${json.encode(script.customOptions ?? const <String, bool>{})}';
+
+  void syncScriptBundles() {
+    final scripts = _ref.read(scriptStateProvider);
+    scheduleBundles([
+      for (final profile in _ref.read(profilesProvider))
+        if (profile.bundle case final bundle? when !profile.isManaged)
+          if (scripts.findScript(profile.scriptId) case final script?
+              when bundle.scriptKey != _bundleScriptKey(script))
+            profile.id,
+    ]);
   }
 
   void updateManagedSetting(ManagedProps Function(ManagedProps state) builder) {
@@ -908,6 +955,7 @@ class AppController {
     final res = await clashCore.parseNodes(text);
     final proxies = res['proxies'];
     if (proxies is! List || proxies.isEmpty) {
+      if (res['unsupported'] == true) throw appLocalizations.overlayUnsupported;
       final error = res['error']?.toString() ?? '';
       throw error.isEmpty ? appLocalizations.nodeImportEmpty : error;
     }
@@ -974,10 +1022,9 @@ class AppController {
   }
 
   Future<void> checkManagedScriptVersionUpgrade() async {
-    final currentVersion = ManagedScript.version(
-      _ref.read(managedSettingProvider),
-    );
-    if (currentVersion.isEmpty) return;
+    final digest = ManagedScript.version(_ref.read(managedSettingProvider));
+    if (digest.isEmpty) return;
+    final currentVersion = '$scriptCacheVersion:$digest';
     final prefs = await preferences.sharedPreferencesCompleter.future;
     final lastVersion = prefs?.getString(lastManagedScriptVersionKey);
     if (lastVersion == currentVersion) return;
@@ -1111,7 +1158,7 @@ class AppController {
             _ref.read(managedSettingProvider),
             nodeNames: _ref.read(nodesProvider).regionNodeNames,
           )
-        : null;
+        : _ref.read(scriptStateProvider).findScript(profile.scriptId);
     final inputs = <({String prefix, String path})>[];
     final failures = <String, String>{};
     final files = <File>[];
@@ -1125,7 +1172,8 @@ class AppController {
               : await globalState.writeScriptedConfig(
                   target,
                   script,
-                  managed: true,
+                  managed: profile.isManaged,
+                  expandProviders: true,
                   refresh: refresh,
                 );
           files.add(File(path));
@@ -1156,7 +1204,13 @@ class AppController {
           profile,
           _ref.read(profilesProvider),
         ),
-        bundle: profile.bundle?.copyWith(report: report, failures: failures),
+        bundle: profile.bundle?.copyWith(
+          report: report,
+          failures: failures,
+          scriptKey: script == null || profile.isManaged
+              ? null
+              : _bundleScriptKey(script),
+        ),
       );
     } finally {
       for (final file in files) {
@@ -1281,6 +1335,14 @@ class AppController {
       updateParams.copyWith.tun(enable: realTunEnable),
     );
     if (message.isNotEmpty) throw message;
+    final previousMode = _appliedMode;
+    _appliedMode = updateParams.mode;
+    if (previousMode != null &&
+        previousMode != updateParams.mode &&
+        globalState.isStart &&
+        _closeConnectionsOnSwitch) {
+      await clashCore.closeConnections();
+    }
 
     if (system.isDesktop) {
       final prefs = await preferences.sharedPreferencesCompleter.future;
@@ -1328,12 +1390,6 @@ class AppController {
 
   Future<void> _applyProfile() async {
     _invalidateCoreReads();
-    unawaited(
-      clashCore.requestGc().then<void>(
-        (_) {},
-        onError: (Object e) => commonPrint.debug('requestGc ignored: $e'),
-      ),
-    );
     final configured = await _setupCoreConfig();
     if (!configured) return;
     _ref.read(delayDataSourceProvider.notifier).clear();
@@ -1656,6 +1712,7 @@ class AppController {
   Future<void> savePreferences() async {
     debouncer.cancel(FunctionTag.savePreferences);
     await preferences.saveConfig(globalState.config);
+    await globalState.syncColdStart();
   }
 
   Future<void> changeProxy({
@@ -1665,10 +1722,7 @@ class AppController {
     await clashCore.changeProxy(
       ChangeProxyParams(groupName: groupName, proxyName: proxyName),
     );
-    final closeConnections = system.isAndroid
-        ? _ref.read(vpnSettingProvider).quickResponse
-        : _ref.read(appSettingProvider).closeConnections;
-    if (closeConnections) {
+    if (_closeConnectionsOnSwitch) {
       await clashCore.closeGroupConnections(groupName);
     }
     addCheckIp();
@@ -2150,6 +2204,8 @@ class AppController {
         final state = arguments as String?;
         if (state == 'STOP' && globalState.isStart) {
           await updateStatus(false);
+        } else if (state == 'START' && !globalState.isStart) {
+          await globalState.syncVpnState();
         }
       } else if (method == 'screenStateChanged') {
         await globalState.handleScreenStateChanged(arguments as bool? ?? true);
@@ -2158,6 +2214,7 @@ class AppController {
 
     if (system.isAndroid) {
       unawaited(app.isIgnoringBatteryOptimizations().catchError((_) => false));
+      unawaited(vpn_service.service?.requestNotificationsPermission());
     }
 
     try {
@@ -2185,6 +2242,7 @@ class AppController {
 
     await updateGroups();
     unawaited(checkManagedScriptVersionUpgrade());
+    syncScriptBundles();
 
     unawaited(
       autoLaunch?.updateStatus(_ref.read(appSettingProvider).autoLaunch),
@@ -2632,6 +2690,33 @@ class AppController {
     }
   }
 
+  void updateAllowLan(bool value) {
+    _ref
+        .read(patchClashConfigProvider.notifier)
+        .updateState((state) => state.copyWith(allowLan: value));
+    if (value) unawaited(_ensureLanAccess());
+  }
+
+  Future<void> _ensureLanAccess() async {
+    if (system.isAndroid) {
+      if (await app.requestLocalNetworkPermission()) return;
+      final confirmed = await globalState.showMessage(
+        message: TextSpan(text: appLocalizations.localNetworkPermissionTip),
+        confirmText: appLocalizations.openSettings,
+      );
+      if (confirmed == true) await app.openAppSettings();
+      return;
+    }
+    final helperWindows = windows;
+    if (helperWindows == null || !helperWindows.usesHelper) return;
+    if (await helperWindows.hasCoreFirewallRule()) return;
+    final confirmed = await globalState.showMessage(
+      message: TextSpan(text: appLocalizations.lanFirewallTip),
+      confirmText: appLocalizations.add,
+    );
+    if (confirmed == true) helperWindows.addCoreFirewallRule();
+  }
+
   void updateSystemProxy() {
     _ref
         .read(networkSettingProvider.notifier)
@@ -2720,19 +2805,21 @@ class AppController {
   }
 
   Future<void> handleAddOrUpdate(WidgetRef ref, [Rule? rule]) async {
-    final (managed, shared) = ref.read(
+    final (managed, shared, nodes) = ref.read(
       profileOverrideStateProvider.select(
         (state) => (
           state.managed,
           rule != null && state.sharedRules.contains(rule.id),
+          state.nodes,
         ),
       ),
     );
     final result = await globalState
-        .showAdaptiveSheet<({Rule rule, bool shared})>(
+        .showAdaptiveSheet<({List<Rule> rules, bool shared})>(
           child: AddRuleDialog(
             rule: rule,
             shared: managed ? shared : null,
+            nodes: nodes,
             snippet: ref.read(
               profileOverrideStateProvider.select((state) => state.snippet!),
             ),
@@ -2741,26 +2828,144 @@ class AppController {
     if (result == null) {
       return;
     }
-    final res = result.rule;
+    final ids = {for (final item in result.rules) item.id};
     ref.read(profileOverrideStateProvider.notifier).updateState((state) {
       final model = state.copyWith.overrideData!(
         rule: state.overrideData!.rule.updateRules((rules) {
-          final index = rules.indexWhere((item) => item.id == res.id);
-          if (index == -1) {
-            return List.from([res, ...rules]);
-          }
-          return List.from(rules)..[index] = res;
+          final updated = {
+            for (final item in result.rules)
+              if (rules.any((rule) => rule.id == item.id)) item.id: item,
+          };
+          return [
+            for (final item in result.rules)
+              if (!updated.containsKey(item.id)) item,
+            for (final item in rules) updated[item.id] ?? item,
+          ];
         }),
       );
       return model.copyWith(
         sharedRules: result.shared
-            ? {...state.sharedRules, res.id}
+            ? {...state.sharedRules, ...ids}
             : {
                 for (final id in state.sharedRules)
-                  if (id != res.id) id,
+                  if (!ids.contains(id)) id,
               },
       );
     });
+  }
+
+  Map<String, String> _ruleNodeTargetMap(
+    String profileId,
+    ClashConfigSnippet snippet, {
+    required bool managed,
+  }) {
+    final used = {
+      ...snippet.proxies,
+      for (final group in snippet.proxyGroups) group.name,
+      ...RuleTarget.values.map((item) => item.name),
+      'REJECT-DROP',
+      'COMPATIBLE',
+      'PASS',
+      'GLOBAL',
+    };
+    final targets = <String, String>{};
+    for (final node in _ref.read(nodesProvider)) {
+      if (!node.activeOf(profileId, managed: managed)) continue;
+      var name = node.name;
+      for (var index = 2; used.contains(name); index++) {
+        name = '${node.name} $index';
+      }
+      used.add(name);
+      targets[node.id] = name;
+    }
+    return targets;
+  }
+
+  List<String> ruleNodeTargets(
+    String profileId,
+    ClashConfigSnippet snippet, {
+    required bool managed,
+  }) =>
+      _ruleNodeTargetMap(profileId, snippet, managed: managed).values.toList();
+
+  Future<void> addOverlayRules(String nodeId, List<String> routes) async {
+    if (routes.isEmpty) return;
+    final profile = _ref.read(currentProfileProvider);
+    if (profile == null) {
+      globalState.showNotifier(appLocalizations.nullProfileDesc);
+      return;
+    }
+    final snippet = await safeRun(
+      () async => ClashConfigSnippet.fromJson(
+        await globalState.getProfileSnippet(profile.id, effective: true),
+      ),
+      needLoading: true,
+    );
+    if (snippet == null) return;
+    final current = _ref.read(profilesProvider).getProfile(profile.id);
+    if (current == null) return;
+    final managed = current.isManaged;
+    final target = _ruleNodeTargetMap(
+      current.id,
+      snippet,
+      managed: managed,
+    )[nodeId];
+    if (target == null) {
+      globalState.showNotifier(appLocalizations.overlayUnloaded);
+      return;
+    }
+    final existing = managed
+        ? _ref.read(managedSettingProvider).rules
+        : current.overrideData.rule.rules;
+    final covered = <String>{
+      for (final rule in existing)
+        if (ParsedRule.parseString(rule.value)
+            case ParsedRule(
+              ruleAction: RuleAction.IP_CIDR || RuleAction.IP_CIDR6,
+              src: false,
+              ruleTarget: final ruleTarget,
+              content: final content?,
+            )
+            when ruleTarget == target)
+          content,
+    };
+    final added = [
+      for (final route in routes)
+        if (covered.add(route)) Rule.value('IP-CIDR,$route,$target,no-resolve'),
+    ];
+    if (added.isEmpty && (managed || current.overrideData.enable)) {
+      globalState.showNotifier(appLocalizations.overlayRulesExist);
+      return;
+    }
+    if (managed) {
+      _ref
+          .read(managedSettingProvider.notifier)
+          .updateState(
+            (state) => state.copyWith(rules: [...added, ...state.rules]),
+          );
+    } else {
+      _ref.read(profilesProvider.notifier).updateProfile(current.id, (state) {
+        final overrideData = state.overrideData;
+        return state.copyWith(
+          overrideData: overrideData.copyWith(
+            enable: true,
+            rule: overrideData.rule.updateRules(
+              (rules) => [...added, ...rules],
+            ),
+          ),
+        );
+      });
+    }
+    setupClashConfigDebounce();
+    if (showVpnRestartTip(_ref)) return;
+    globalState.showNotifier(
+      managed ? appLocalizations.ruleAdded : appLocalizations.nonManagedRuleTip,
+      actionLabel: appLocalizations.view,
+      onAction: () {
+        if (!context.mounted) return;
+        BaseNavigator.push(context, OverrideProfileView(profileId: current.id));
+      },
+    );
   }
 
   Future<void> handleQuickAddRule(Metadata metadata) async {
@@ -2778,11 +2983,12 @@ class AppController {
     if (snippet == null) return;
     final managed = profile.isManaged;
     final result = await globalState
-        .showAdaptiveSheet<({Rule rule, bool shared})>(
+        .showAdaptiveSheet<({List<Rule> rules, bool shared})>(
           child: AddRuleDialog(
             snippet: snippet,
             metadata: metadata,
             shared: managed ? true : null,
+            nodes: ruleNodeTargets(profile.id, snippet, managed: managed),
           ),
         );
     if (result == null) return;
@@ -2790,7 +2996,7 @@ class AppController {
       _ref
           .read(managedSettingProvider.notifier)
           .updateState(
-            (state) => state.copyWith(rules: [result.rule, ...state.rules]),
+            (state) => state.copyWith(rules: [...result.rules, ...state.rules]),
           );
     } else {
       _ref.read(profilesProvider.notifier).updateProfile(profile.id, (state) {
@@ -2799,7 +3005,7 @@ class AppController {
           overrideData: overrideData.copyWith(
             enable: true,
             rule: overrideData.rule.updateRules(
-              (rules) => [result.rule, ...rules],
+              (rules) => [...result.rules, ...rules],
             ),
           ),
         );
@@ -3165,6 +3371,12 @@ class AppController {
           userInput = true;
         }
       }
+    } on _RecoveryApplyException catch (e) {
+      commonPrint.error(
+        'Apply after restore failed: ${e.error}',
+        module: 'Backup',
+      );
+      throw e.error;
     } catch (e) {
       commonPrint.error('Restore failed: $e', module: 'Backup');
       throw 'Backup file is corrupted or invalid: $e';
@@ -3341,8 +3553,15 @@ class AppController {
       _ref.read(managedSettingProvider.notifier).value = managedProps;
     }
     await savePreferences();
-    if (globalState.isStart) {
+    await _applyRecoveredProfile();
+  }
+
+  Future<void> _applyRecoveredProfile() async {
+    if (!globalState.isStart) return;
+    try {
       await applyProfile(silence: true);
+    } catch (e) {
+      throw _RecoveryApplyException(e);
     }
   }
 
@@ -3519,9 +3738,7 @@ class AppController {
 
     _recoveryLimited(limitedConfig, recoveryOption);
     await savePreferences();
-    if (globalState.isStart) {
-      await applyProfile(silence: true);
-    }
+    await _applyRecoveredProfile();
 
     _showRecoveryResultMessage(profiles);
   }

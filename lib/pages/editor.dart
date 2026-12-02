@@ -7,6 +7,7 @@ import 'package:bett_box/enum/enum.dart' hide Mode;
 import 'package:bett_box/models/common.dart';
 import 'package:bett_box/plugins/clipboard_ext.dart';
 import 'package:bett_box/providers/app.dart';
+import 'package:bett_box/providers/config.dart';
 import 'package:bett_box/state.dart';
 import 'package:bett_box/widgets/widgets.dart';
 import 'package:code_forge/code_forge.dart';
@@ -32,9 +33,35 @@ const double _kToolbarClearance = 72;
 
 final List<String> _emojiFontFallback = [FontFamily.twEmoji.value];
 
+Map<int, FoldRange?> foldTopLevelExcept(String content, String key) {
+  final lines = content.split('\n');
+  final folds = <int, FoldRange?>{};
+  for (var i = 0; i < lines.length; i++) {
+    final line = lines[i].trimRight();
+    if (line.isEmpty ||
+        line.startsWith(RegExp(r'[\s#]')) ||
+        !line.endsWith(':') ||
+        line == '$key:') {
+      continue;
+    }
+    var end = i;
+    for (var j = i + 1; j < lines.length; j++) {
+      final next = lines[j];
+      if (next.trim().isEmpty) continue;
+      if (!next.startsWith(RegExp(r'[ \t]'))) break;
+      end = j;
+    }
+    if (end > i) folds[i] = FoldRange(i, end)..isFolded = true;
+  }
+  return folds;
+}
+
 class EditorPage extends ConsumerStatefulWidget {
   final String title;
   final String content;
+  final String? contentPath;
+  final Future<String> Function()? contentLoader;
+  final String? expandedKey;
   final String? defaultContent;
   final List<Language> languages;
   final bool supportRemoteDownload;
@@ -42,6 +69,8 @@ class EditorPage extends ConsumerStatefulWidget {
   final bool readOnly;
   final bool delayedFocus;
   final bool simple;
+  final bool allowSaveUnmodified;
+  final VoidCallback? onHelp;
   final Function(BuildContext context, String title, String content)? onSave;
   final Future<bool> Function(BuildContext context)? onReset;
   final Future<bool> Function(
@@ -55,12 +84,17 @@ class EditorPage extends ConsumerStatefulWidget {
   const EditorPage({
     super.key,
     required this.title,
-    required this.content,
+    this.content = '',
+    this.contentPath,
+    this.contentLoader,
+    this.expandedKey,
     this.defaultContent,
     this.titleEditable = false,
     this.readOnly = false,
     this.delayedFocus = false,
     this.simple = false,
+    this.allowSaveUnmodified = false,
+    this.onHelp,
     this.onSave,
     this.onReset,
     this.onPop,
@@ -99,35 +133,57 @@ class _EditorPageState extends ConsumerState<EditorPage> {
 
   bool get _editorHasFocus => _controller?.focusNode?.hasFocus ?? false;
 
-  late String _original = CodeForgeController.normalizeLineBreaks(
-    widget.content,
-  );
-  late final String? _defaultContent = widget.defaultContent == null
-      ? null
-      : CodeForgeController.normalizeLineBreaks(widget.defaultContent!);
-  int _loadedLength = 0;
+  DocumentSnapshot? _savedSnapshot;
+  DocumentSnapshot? _defaultSnapshot;
+  bool _savedMatchesDefault = true;
   int _checkedVersion = -1;
+  int _resetCheckedVersion = -1;
   bool _modified = false;
+  bool _canReset = false;
 
   bool get _isModified {
     final controller = _controller;
-    if (_isLoading || controller == null) return false;
+    final savedSnapshot = _savedSnapshot;
+    if (_isLoading || controller == null || savedSnapshot == null) {
+      return false;
+    }
+    if (controller.isComposingActive) return true;
     final version = controller.contentVersion;
     if (version != _checkedVersion) {
       _checkedVersion = version;
-      _modified =
-          controller.isComposingActive ||
-          controller.length != _loadedLength ||
-          controller.text != _original;
+      _modified = !controller.matchesSnapshot(savedSnapshot);
     }
     return _modified;
+  }
+
+  bool get _canResetToDefault {
+    final controller = _controller;
+    final defaultSnapshot = _defaultSnapshot;
+    if (_isLoading || controller == null || defaultSnapshot == null) {
+      return false;
+    }
+    if (!_savedMatchesDefault || controller.isComposingActive) return true;
+    final version = controller.contentVersion;
+    if (version != _resetCheckedVersion) {
+      _resetCheckedVersion = version;
+      _canReset = !controller.matchesSnapshot(defaultSnapshot);
+    }
+    return _canReset;
+  }
+
+  void _foldHaptic() {
+    if (system.isAndroid &&
+        ref.read(appSettingProvider).enableNavBarHapticFeedback) {
+      HapticFeedback.selectionClick();
+    }
   }
 
   CodeForgeController _initEditorControllers() {
     final controller = CodeForgeController()
       ..useSpaceAsTab = true
       ..tabSize = 2
-      ..enableLocalSuggestions = !widget.readOnly && !widget.simple;
+      ..enableLocalSuggestions = !widget.readOnly && !widget.simple
+      ..onFoldToggled = _foldHaptic;
     if (!widget.simple) {
       final language = widget.languages.firstOrNull;
       controller
@@ -192,14 +248,52 @@ class _EditorPageState extends ConsumerState<EditorPage> {
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final (_, ready) = await (_routeSettled(), ensureRustLib()).wait;
+      final loader = widget.contentLoader;
+      final loading = loader == null
+          ? Future.value(widget.content)
+          : globalState.appController.safeRun(loader, silence: false);
+      final (_, ready, loaded) = await (
+        _routeSettled(),
+        ensureRustLib(),
+        loading,
+      ).wait;
       if (!mounted || !ready) return;
+      if (loaded == null) {
+        Navigator.of(context).pop();
+        return;
+      }
       final controller = _controller ?? _initEditorControllers();
-      controller
-        ..text = widget.content
-        ..selection = const TextSelection.collapsed(offset: 0);
-      _loadedLength = controller.length;
+      final path = widget.contentPath;
+      if (path != null && path.isNotEmpty) {
+        final loaded = await globalState.appController.safeRun(() async {
+          await controller.loadFile(path);
+          return true;
+        });
+        if (!mounted) return;
+        if (loaded != true) {
+          Navigator.of(context).pop();
+          return;
+        }
+      } else {
+        controller.text = loaded;
+        if (widget.expandedKey case final key?) {
+          controller.foldings = foldTopLevelExcept(loaded, key);
+        }
+      }
+      controller.selection = const TextSelection.collapsed(offset: 0);
+      final saved = controller.saveSnapshot();
+      _savedSnapshot?.dispose();
+      _savedSnapshot = saved;
+      if (widget.defaultContent case final defaultContent?) {
+        final def = DocumentSnapshot.fromText(defaultContent);
+        _defaultSnapshot?.dispose();
+        _defaultSnapshot = def;
+        _savedMatchesDefault = controller.matchesSnapshot(def);
+      }
       _checkedVersion = controller.contentVersion;
+      _resetCheckedVersion = controller.contentVersion;
+      _modified = false;
+      _canReset = !_savedMatchesDefault;
       setState(() => _isLoading = false);
       if (widget.delayedFocus) {
         unawaited(controller.focusNode?.requestFocusWhenIdle());
@@ -221,6 +315,8 @@ class _EditorPageState extends ConsumerState<EditorPage> {
   void dispose() {
     _hideSelectionToolbar?.call();
     _removePasteHandler?.call();
+    _savedSnapshot?.dispose();
+    _defaultSnapshot?.dispose();
     _controller?.text = '';
     _findController?.dispose();
     _undoController.dispose();
@@ -255,7 +351,7 @@ class _EditorPageState extends ConsumerState<EditorPage> {
     if (widget.readOnly || widget.simple) return;
     final controller = _controller;
     if (_isLoading || controller == null) return;
-    final isNewScript = widget.title.isEmpty;
+    final isNewScript = widget.title.isEmpty || widget.allowSaveUnmodified;
     if (!isNewScript && !_isModified && _titleController.text == widget.title) {
       return;
     }
@@ -263,7 +359,7 @@ class _EditorPageState extends ConsumerState<EditorPage> {
   }
 
   Future<void> _handleReset(BuildContext context) async {
-    final defaultContent = _defaultContent;
+    final defaultContent = widget.defaultContent;
     final controller = _controller;
     if (defaultContent == null || _isLoading || controller == null) return;
     if (widget.onReset != null) {
@@ -274,10 +370,14 @@ class _EditorPageState extends ConsumerState<EditorPage> {
     controller
       ..text = defaultContent
       ..selection = const TextSelection.collapsed(offset: 0);
-    _original = defaultContent;
-    _loadedLength = controller.length;
+    final saved = controller.saveSnapshot();
+    _savedSnapshot?.dispose();
+    _savedSnapshot = saved;
+    _savedMatchesDefault = true;
     _checkedVersion = controller.contentVersion;
+    _resetCheckedVersion = controller.contentVersion;
     _modified = false;
+    _canReset = false;
     setState(() {});
   }
 
@@ -600,6 +700,36 @@ class _EditorPageState extends ConsumerState<EditorPage> {
     ];
   }
 
+  Widget _buildTitleField(BuildContext context, bool readOnly) {
+    return TvTextField(
+      focusNode: _titleFocusNode,
+      builder: (tv) => TextField(
+        focusNode: tv.focusNode,
+        readOnly: tv.readOnly,
+        showCursor: tv.showCursor,
+        enabled: widget.titleEditable && !readOnly,
+        controller: _titleController,
+        textInputAction: TextInputAction.next,
+        onSubmitted: (_) {
+          _saveButtonFocusNode.requestFocus();
+        },
+        decoration: InputDecoration(
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          contentPadding: EdgeInsets.zero,
+          hintText: appLocalizations.unnamed,
+        ),
+        style: context.textTheme.titleLarge,
+        autofocus: false,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isMobileView = ref.watch(isMobileViewProvider);
@@ -613,7 +743,8 @@ class _EditorPageState extends ConsumerState<EditorPage> {
       onPop: () async {
         if (globalState.isAndroidTV &&
             (_editorHasFocus || _titleFocusNode.hasFocus)) {
-          final isNewScript = widget.title.isEmpty;
+          final isNewScript =
+              widget.title.isEmpty || widget.allowSaveUnmodified;
           final hasChanges =
               isNewScript ||
               _isModified ||
@@ -628,13 +759,17 @@ class _EditorPageState extends ConsumerState<EditorPage> {
             return false;
           }
         }
-        if (widget.onPop == null) {
+        if (widget.onPop == null ||
+            _isLoading ||
+            (!_isModified &&
+                _titleController.text == widget.title &&
+                widget.title.isNotEmpty)) {
           return true;
         }
         final res = await widget.onPop!(
           context,
           _titleController.text,
-          _isLoading ? widget.content : (_controller?.text ?? widget.content),
+          _controller?.text ?? widget.content,
         );
         if (res && context.mounted) {
           return true;
@@ -661,37 +796,43 @@ class _EditorPageState extends ConsumerState<EditorPage> {
           child: CommonScaffold(
             scrollEdgeFade: false,
             appBar: AppBar(
-              title: TvTextField(
-                focusNode: _titleFocusNode,
-                builder: (tv) => TextField(
-                  focusNode: tv.focusNode,
-                  readOnly: tv.readOnly,
-                  showCursor: tv.showCursor,
-                  enabled: widget.titleEditable && !readOnly,
-                  controller: _titleController,
-                  textInputAction: TextInputAction.next,
-                  onSubmitted: (_) {
-                    _saveButtonFocusNode.requestFocus();
-                  },
-                  decoration: InputDecoration(
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    errorBorder: InputBorder.none,
-                    focusedErrorBorder: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
-                    hintText: appLocalizations.unnamed,
-                  ),
-                  style: context.textTheme.titleLarge,
-                  autofocus: false,
+              title: switch (widget.onHelp) {
+                null => _buildTitleField(context, readOnly),
+                final onHelp => Row(
+                  mainAxisSize: widget.titleEditable
+                      ? MainAxisSize.max
+                      : MainAxisSize.min,
+                  children: [
+                    if (widget.titleEditable)
+                      Expanded(child: _buildTitleField(context, readOnly))
+                    else
+                      Flexible(
+                        child: EmojiText(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.titleLarge,
+                        ),
+                      ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      onPressed: onHelp,
+                      visualDensity: VisualDensity.compact,
+                      tooltip: appLocalizations.overlayHelp,
+                      icon: AppIcon(
+                        Icons.help_outline_rounded,
+                        size: 22,
+                        color: context.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+              },
               actions: genActions(context, [
                 if (widget.onSave != null && !readOnly)
                   _wrapTitleController(() {
-                    final isNewScript = widget.title.isEmpty;
+                    final isNewScript =
+                        widget.title.isEmpty || widget.allowSaveUnmodified;
                     final canSave =
                         !_isLoading &&
                         (isNewScript ||
@@ -733,12 +874,9 @@ class _EditorPageState extends ConsumerState<EditorPage> {
                     tooltip: appLocalizations.download,
                     icon: const AppIcon(Icons.arrow_downward),
                   ),
-                if (_defaultContent != null && !readOnly)
+                if (widget.defaultContent != null && !readOnly)
                   _wrapTitleController(() {
-                    final canReset =
-                        !_isLoading &&
-                        (_controller?.text != _defaultContent ||
-                            _original != _defaultContent);
+                    final canReset = _canResetToDefault;
                     return IconButton(
                       onPressed: canReset ? () => _handleReset(context) : null,
                       tooltip: appLocalizations.restoreBundled,

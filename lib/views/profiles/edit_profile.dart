@@ -57,14 +57,13 @@ class EditProfileViewState extends State<EditProfileView> {
   late TextEditingController urlController;
   late TextEditingController autoUpdateDurationController;
   late bool autoUpdate;
+  late bool sendDeviceHeaders = widget.profile.sendDeviceHeaders;
   late bool managed = widget.profile.managed;
   late bool skipCertVerify = widget.profile.skipCertVerify;
-  late bool directUpdate = widget.profile.directUpdate;
   late String? userAgent = widget.profile.userAgent;
   late TextEditingController ageSecretKeyController;
   FocusNode? urlFocusNode;
   bool _obscureAgeSecretKey = true;
-  String? rawText;
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final fileInfoNotifier = ValueNotifier<FileInfo?>(null);
   Uint8List? fileData;
@@ -117,9 +116,9 @@ class EditProfileViewState extends State<EditProfileView> {
           ? null
           : ageSecretKeyController.text.trim(),
       autoUpdate: autoUpdate,
+      sendDeviceHeaders: sendDeviceHeaders,
       managed: managed,
       skipCertVerify: skipCertVerify,
-      directUpdate: directUpdate,
       userAgent: userAgent,
       autoUpdateDuration: Duration(
         minutes: int.parse(autoUpdateDurationController.text),
@@ -144,7 +143,9 @@ class EditProfileViewState extends State<EditProfileView> {
         ref.read(loadingProvider.notifier).value = false;
       }
     } else {
-      final hasUpdate = widget.profile.url != profile.url;
+      final hasUpdate =
+          widget.profile.url != profile.url ||
+          widget.profile.sendDeviceHeaders != profile.sendDeviceHeaders;
       if (fileData != null) {
         if (profile.type == ProfileType.url && autoUpdate) {
           final res = await globalState.showMessage(
@@ -200,6 +201,13 @@ class EditProfileViewState extends State<EditProfileView> {
     });
   }
 
+  void _setSendDeviceHeaders(bool value) {
+    if (sendDeviceHeaders == value) return;
+    setState(() {
+      sendDeviceHeaders = value;
+    });
+  }
+
   Future<FileInfo?> _getFileInfo(String path) async {
     final file = File(path);
     if (!await file.exists()) {
@@ -241,25 +249,32 @@ class EditProfileViewState extends State<EditProfileView> {
   }
 
   Future<void> _editProfileFile() async {
-    if (rawText == null) {
+    final currentBytes = fileData;
+    final String? memoryContent;
+    final String? diskPath;
+    if (currentBytes != null) {
+      final decoded = await globalState.appController.safeRun(
+        () => utf8.decode(currentBytes),
+      );
+      if (decoded == null) return;
+      memoryContent = decoded;
+      diskPath = null;
+    } else {
       final profilePath = await appPath.getProfilePath(widget.profile.id);
-      final file = File(profilePath);
-      if (await file.exists()) {
-        rawText = await file.readAsString();
-      }
+      if (!await File(profilePath).exists()) return;
+      memoryContent = null;
+      diskPath = profilePath;
     }
     if (!mounted) return;
     final title = widget.profile.label ?? widget.profile.id;
     final editorPage = EditorPage(
       title: title,
-      content: rawText!,
+      content: memoryContent ?? '',
+      contentPath: diskPath,
       onSave: (context, _, content) {
         _handleSaveEdit(context, content);
       },
       onPop: (context, _, content) async {
-        if (content == rawText) {
-          return true;
-        }
         final res = await globalState.showMessage(
           title: title,
           message: TextSpan(text: appLocalizations.hasCacheChange),
@@ -276,7 +291,6 @@ class EditProfileViewState extends State<EditProfileView> {
     if (data == null) {
       return;
     }
-    rawText = data;
     fileData = Uint8List.fromList(utf8.encode(data));
     if (!mounted) return;
     fileInfoNotifier.value = fileInfoNotifier.value?.copyWith(
@@ -349,7 +363,7 @@ class EditProfileViewState extends State<EditProfileView> {
   List<PopupMenuItemData> get _menuItems {
     final isUrl = widget.isNew || profile.type == ProfileType.url;
     return [
-      if (isUrl) ...[
+      if (isUrl)
         PopupMenuItemData(
           icon: skipCertVerify
               ? Icons.check_circle_rounded
@@ -357,14 +371,6 @@ class EditProfileViewState extends State<EditProfileView> {
           label: appLocalizations.skipCertVerify,
           onPressed: () => skipCertVerify = !skipCertVerify,
         ),
-        PopupMenuItemData(
-          icon: directUpdate
-              ? Icons.check_circle_rounded
-              : Icons.circle_outlined,
-          label: appLocalizations.directUpdate,
-          onPressed: () => directUpdate = !directUpdate,
-        ),
-      ],
       PopupMenuItemData(
         icon: Icons.security,
         label: appLocalizations.ageKeyGenerateTitle,
@@ -510,6 +516,24 @@ class EditProfileViewState extends State<EditProfileView> {
                   }
                   return null;
                 },
+              ),
+            ),
+          ),
+        if (const {
+          'en',
+          'ru',
+        }.contains(Localizations.localeOf(context).languageCode))
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: CommonCard(
+              type: CommonCardType.filled,
+              radius: 16,
+              child: ListItem.switchItem(
+                title: Text(appLocalizations.sendDeviceHeaders),
+                delegate: SwitchDelegate<bool>(
+                  value: sendDeviceHeaders,
+                  onChanged: _setSendDeviceHeaders,
+                ),
               ),
             ),
           ),

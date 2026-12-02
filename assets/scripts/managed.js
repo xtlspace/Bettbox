@@ -4,7 +4,6 @@
  * 自定义分流远程规则集：@appshubcc https://github.com/appshubcc/bett-rules 
  */
 
-// @version 2026112401
 const Compatible_With_Bettbox = { ruleOptionsEnable: true };
 
 const ruleOptionsEnable = {
@@ -38,23 +37,28 @@ const ruleOptionsEnable = {
   '过滤高倍率节点': false,
   '过滤非地区节点': true,
   '禁用内核QUIC流量': true,
-  '优先国内DNS加速': true,
   '优先连接IPv6节点': false,
 };
 
 const prefixRules = [
   'RULE-SET,private,DIRECT',
+  'RULE-SET,private_ip,DIRECT,no-resolve',
 ];
 
 const directRules = [
   'RULE-SET,geolocation-cn,直连',
-  'RULE-SET,category-ai-cn,直连',
   'RULE-SET,microsoft_cn,直连',
   'RULE-SET,games_cn,直连',
   'RULE-SET,games_download_cn,直连',
   'RULE-SET,apple_cn,直连',
+  'RULE-SET,nvidia_cn,直连',
+  'RULE-SET,synology,直连',
   // 'RULE-SET,google_cn,直连',
 ];
+
+const directDnsRuleProviders = directRules
+  .map((rule) => rule.split(',')[1])
+  .filter((provider) => provider !== 'games_download_cn');
 
 const excludeFilter =
   /群|返利|循环|官网|客服|网站|网址|获取|订阅|流量|到期|机场|下次|版本|官址|备用|过期|已用|联系|邮箱|工单|贩卖|通知|倒卖|防止|国内|地址|频道|电报|无法|说明|提示|访问|支持|教程|关注|更新|作者|加入|超时|收藏|优惠|福利|邀请|好友|失联|选择|剩余|公益|发布|DIZTNA|通路|登录|禁止|定时|渠道|牢记|永久|余额|阁下|本站|刷新|导航|建议|重置|以下|过滤|⚠️|@|t\.me\/\+|\bexpire\b|\bhttps?:\/\/|\.com|\btraffic\b/iu;
@@ -234,6 +238,18 @@ const baseRuleProviders = {
     path: './ruleset/apple@cn.mrs',
     'path-in-bundle': 'geo/geosite/apple@cn.mrs',
   },
+  nvidia_cn: {
+    ...ruleProviderCommonDomain,
+    url: `${ruleSetBaseUrl}geosite/nvidia@cn.mrs`,
+    path: './ruleset/nvidia@cn.mrs',
+    'path-in-bundle': 'geo/geosite/nvidia@cn.mrs',
+  },
+  synology: {
+    ...ruleProviderCommonDomain,
+    url: `${ruleSetBaseUrl}geosite/synology.mrs`,
+    path: './ruleset/synology.mrs',
+    'path-in-bundle': 'geo/geosite/synology.mrs',
+  },
   ...(directRules.some((r) => r.includes(',google_cn,')) && {
     google_cn: {
       ...ruleProviderCommonDomain,
@@ -253,12 +269,6 @@ const baseRuleProviders = {
     url: `${ruleSetBaseUrl}geosite/geolocation-cn.mrs`,
     path: './ruleset/geolocation-cn.mrs',
     'path-in-bundle': 'geo/geosite/geolocation-cn.mrs',
-  },
-  'category-ai-cn': {
-    ...ruleProviderCommonDomain,
-    url: `${ruleSetBaseUrl}geosite/category-ai-cn.mrs`,
-    path: './ruleset/category-ai-cn.mrs',
-    'path-in-bundle': 'geo/geosite/category-ai-cn.mrs',
   },
   cn_ip: {
     ...ruleProviderCommonIpcidr,
@@ -336,7 +346,7 @@ const baseGroups = [
 ];
 
 const rejectGroupProxies = ['REJECT', 'PASS', '直连', '默认代理'];
-const nonHkRegionPriority = ['台湾', '新加坡', '日本', '美国'];
+const nonHkRegionPriority = ['美国', '台湾', '新加坡', '日本'];
 
 const serviceConfigs = [
   ...baseGroups,
@@ -678,6 +688,16 @@ Compatible_With_Bettbox.policyGroupOptions = serviceConfigs.map((svc) => svc.nam
 
 const customRoutes = typeof bettboxRoutes !== 'undefined' && Array.isArray(bettboxRoutes) ? bettboxRoutes : [];
 const groupOrder = typeof bettboxOrder !== 'undefined' && Array.isArray(bettboxOrder) ? bettboxOrder : [];
+const builtinRuleDeps = [
+  ['AI', 'Google'],
+  ['AI', 'Microsoft'],
+  ['YouTube', 'Google'],
+  ['FCM', 'Google'],
+  ['GitHub', 'Microsoft'],
+];
+const customRuleDeps =
+  typeof bettboxRuleDeps !== 'undefined' && Array.isArray(bettboxRuleDeps) ? bettboxRuleDeps : [];
+const allRuleDeps = [...builtinRuleDeps, ...customRuleDeps];
 const builtInReservedNames = [
   'GLOBAL',
   'DIRECT',
@@ -891,7 +911,9 @@ function filterAndNormalizeProxies(config) {
     const type = String(proxy.type ?? '').toLowerCase();
     const needsUdp =
       proxy.udp == null &&
-      (udpOptionalProxyTypes.has(type) || (type === 'snell' && Number(proxy.version) >= 3));
+      ((udpOptionalProxyTypes.has(type) &&
+        !(type === 'masque' && String(proxy.network ?? '').toLowerCase() === 'h3-l4proxy')) ||
+        (type === 'snell' && Number(proxy.version) >= 3));
     const needsIpv6 = preferIpv6 && proxy['ip-version'] !== 'ipv6-prefer';
     if (!needsUdp && !needsIpv6) return proxy;
     return {
@@ -966,24 +988,27 @@ function buildRegionGroups(filteredProxies) {
     }
   }
 
-  const generatedRegionGroups = sortByGroupOrder(allRegionDefinitions)
-    .filter((r) => regionGroups[r.name].length > 0 && (generateRateGroupEnabled || !rateRegionDefinitions.includes(r)))
-    .flatMap((r) =>
-      createRegionGroup(
-        r.name,
-        r.icon,
-        regionGroups[r.name],
-        activeRegionDefinitions.includes(r)
-          ? userNodeNames.filter((name) => Compatible_With_Bettbox.nodeRegions[name].includes(r.name))
-          : undefined,
-      ),
-    );
+  const regionDefs = [
+    ...allRegionDefinitions.filter(
+      (r) => regionGroups[r.name].length > 0 && (generateRateGroupEnabled || !rateRegionDefinitions.includes(r)),
+    ),
+    ...(otherProxies.length > 0
+      ? [{ name: '其他节点', icon: `${iconBaseUrl}common/WorldMap.svg`, other: true }]
+      : []),
+  ];
 
-  if (otherProxies.length > 0) {
-    generatedRegionGroups.push(...createRegionGroup('其他节点', `${iconBaseUrl}common/WorldMap.svg`, otherProxies));
-  }
-
-  return generatedRegionGroups;
+  return sortByGroupOrder(regionDefs).flatMap((r) =>
+    r.other
+      ? createRegionGroup(r.name, r.icon, otherProxies)
+      : createRegionGroup(
+          r.name,
+          r.icon,
+          regionGroups[r.name],
+          activeRegionDefinitions.includes(r)
+            ? userNodeNames.filter((name) => Compatible_With_Bettbox.nodeRegions[name].includes(r.name))
+            : undefined,
+        ),
+  );
 }
 
 /**
@@ -1053,10 +1078,14 @@ function buildCustomServices(reservedNames) {
 const groupOrderKeys = (() => {
   if (!groupOrder.length) return null;
 
-  const names = serviceConfigs.map((svc) => svc.name);
-  const anchorIndex = names.indexOf('AdBlock');
-  names.splice(anchorIndex < 0 ? names.length : anchorIndex, 0, ...customRoutes.map((route) => route?.name));
-  names.push('直连', ...allRegionDefinitions.map((region) => region.name), '其他节点');
+  const serviceNames = serviceConfigs.map((svc) => svc.name);
+  const anchorIndex = serviceNames.indexOf('AdBlock');
+  serviceNames.splice(
+    anchorIndex < 0 ? serviceNames.length : anchorIndex,
+    0,
+    ...customRoutes.map((route) => route?.name).filter((name) => typeof name === 'string'),
+  );
+  const names = [...serviceNames, ...allRegionDefinitions.map((region) => region.name)];
 
   const rank = new Map(groupOrder.map((name, index) => [name, index]));
   const keys = new Map();
@@ -1066,6 +1095,16 @@ const groupOrderKeys = (() => {
     if (order !== undefined) last = order;
     if (typeof name === 'string' && !keys.has(name)) keys.set(name, [order ?? last + 0.5, index]);
   });
+
+  const serviceRanks = serviceNames
+    .map((name) => rank.get(name))
+    .filter((order) => order !== undefined);
+  const directOrder = rank.get('直连');
+  const directFallback = serviceRanks.length ? Math.max(...serviceRanks) + 0.75 : -0.25;
+  keys.set('直连', [directOrder ?? directFallback, names.length]);
+
+  const otherOrder = rank.get('其他节点');
+  keys.set('其他节点', [otherOrder ?? groupOrder.length, names.length + 1]);
   return keys;
 })();
 
@@ -1078,6 +1117,59 @@ function sortByGroupOrder(services) {
     .map((svc, index) => ({ svc, index, key: keyOf(svc.name) }))
     .sort((a, b) => a.key[0] - b.key[0] || a.key[1] - b.key[1] || a.index - b.index)
     .map((entry) => entry.svc);
+}
+
+function sortRuleServices(services) {
+  if (services.length <= 1) return services;
+
+  const indexByName = new Map(services.map((svc, index) => [svc.name, index]));
+  const adj = Array.from({ length: services.length }, () => new Set());
+  const indegree = new Array(services.length).fill(0);
+
+  for (const dep of allRuleDeps) {
+    if (!Array.isArray(dep) || dep.length < 2) continue;
+    const from = indexByName.get(dep[0]);
+    const to = indexByName.get(dep[1]);
+    if (from === undefined || to === undefined || from === to || adj[from].has(to)) continue;
+    adj[from].add(to);
+    indegree[to]++;
+  }
+
+  const priority = Array.from({ length: services.length }, (_, index) => index);
+  for (let pass = 0; pass < services.length; pass++) {
+    let changed = false;
+    for (let u = 0; u < services.length; u++) {
+      for (const v of adj[u]) {
+        if (priority[v] < priority[u]) {
+          priority[u] = priority[v];
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+
+  const placed = new Array(services.length).fill(false);
+  const result = [];
+  for (let count = 0; count < services.length; count++) {
+    let next = -1;
+    for (let i = 0; i < services.length; i++) {
+      if (!placed[i] && indegree[i] === 0) {
+        if (next === -1 || priority[i] < priority[next]) next = i;
+      }
+    }
+    if (next === -1) {
+      for (let i = 0; i < services.length; i++) {
+        if (!placed[i] && (next === -1 || priority[i] < priority[next])) next = i;
+      }
+    }
+    placed[next] = true;
+    result.push(services[next]);
+    for (const target of adj[next]) {
+      indegree[target]--;
+    }
+  }
+  return result;
 }
 
 /**
@@ -1164,13 +1256,15 @@ function buildFunctionalGroups(filteredProxies, generatedRegionGroups) {
     ...builtInReservedNames,
     ...allProxiesNames,
   ]);
-  const customServices = sortByGroupOrder(buildCustomServices(reservedNames));
   const builtinServices = serviceConfigs.filter((svc) => ruleOptionsEnable[svc.name]);
+  const allServices = [...builtinServices];
+  const anchorIndex = allServices.findIndex((svc) => svc.name === 'AdBlock');
+  allServices.splice(anchorIndex < 0 ? allServices.length : anchorIndex, 0, ...buildCustomServices(reservedNames));
+  const orderedServices = sortByGroupOrder(allServices);
+
   const ruleServices = [
-    ...customServices.filter((svc) => svc.reject),
-    ...builtinServices.filter((svc) => svc.priority),
-    ...customServices.filter((svc) => !svc.reject),
-    ...builtinServices.filter((svc) => !svc.priority),
+    ...sortRuleServices(orderedServices.filter((svc) => svc.priority || svc.reject)),
+    ...sortRuleServices(orderedServices.filter((svc) => !svc.priority && !svc.reject)),
   ];
 
   for (const svc of ruleServices) {
@@ -1182,11 +1276,7 @@ function buildFunctionalGroups(filteredProxies, generatedRegionGroups) {
     }
   }
 
-  const displayServices = [...builtinServices];
-  const anchorIndex = displayServices.findIndex((svc) => svc.name === 'AdBlock');
-  displayServices.splice(anchorIndex < 0 ? displayServices.length : anchorIndex, 0, ...customServices);
-
-  for (const svc of displayServices) {
+  for (const svc of orderedServices) {
     let groupProxies = [];
     if (svc.includeAll) {
       groupProxies = [...allProxiesNames];
@@ -1263,6 +1353,7 @@ const commonDnsList = [
   '1.12.12.12',
   '120.53.53.53',
   '2402:4e00::',
+  '2402:4e00:1::',
   'doh.pub',
   'dot.pub',
   'dns.pub',
@@ -1304,10 +1395,22 @@ const commonDnsList = [
   '52.80.52.52',
   '117.50.60.30',
   '52.80.60.30',
+  '2400:7fc0:849e:200::4',
+  '2404:c2c0:85d8:901::4',
+  '2400:7fc0:849e:200::8',
+  '2404:c2c0:85d8:901::8',
   'onedns.net',
 
   '101.6.6.6',
   '2001:da8::666',
+  '2402:f000:1:416:101:6:6:6',
+  'tuna.tsinghua',
+
+  '101.101.101.101',
+  '101.102.103.104',
+  '2001:de4::101',
+  '2001:de4::102',
+  'twnic',
 
   '240c::6666',
   '240c::6644',
@@ -1335,16 +1438,24 @@ const commonDnsList = [
   '8.8.4.4',
   '2001:4860:4860::8888',
   '2001:4860:4860::8844',
+  '2001:4860:4860::6464',
+  '2001:4860:4860::64',
   'dns.google',
 
   '9.9.9.9',
   '9.9.9.10',
   '9.9.9.11',
   '149.112.112.112',
+  '149.112.112.9',
   '149.112.112.10',
   '149.112.112.11',
   '2620:fe::fe',
   '2620:fe::9',
+  '2620:fe::fe:9',
+  '2620:fe::10',
+  '2620:fe::fe:10',
+  '2620:fe::11',
+  '2620:fe::fe:11',
   'quad9',
 
   '208.67.222.222',
@@ -1355,20 +1466,33 @@ const commonDnsList = [
   '2620:119:53::53',
   '2620:119:35::123',
   '2620:119:53::123',
+  '2620:119:fc::2',
+  '2620:119:fc::3',
+  '2620:119:fc::4',
   'opendns',
 
   '94.140.14.14',
   '94.140.15.15',
   '94.140.14.15',
   '94.140.15.16',
+  '94.140.14.140',
+  '94.140.14.141',
   '2a10:50c0::ad1:ff',
   '2a10:50c0::ad2:ff',
   '2a10:50c0::bad1:ff',
   '2a10:50c0::bad2:ff',
+  '2a10:50c0::1:ff',
+  '2a10:50c0::2:ff',
   'adguard',
 
   '76.76.2.0',
   '76.76.10.0',
+  '76.76.2.11',
+  '2606:1a40::',
+  '2606:1a40:1::',
+  '2606:1a40::11',
+  'controld',
+
   '76.76.19.19',
   '76.223.122.150',
 
@@ -1380,11 +1504,25 @@ const commonDnsList = [
   '185.228.169.168',
   '2a0d:2a00:1::2',
   '2a0d:2a00:2::2',
+  '2a0d:2a00:1::',
+  '2a0d:2a00:2::',
+  '2a0d:2a00:1::1',
+  '2a0d:2a00:2::1',
+  'cleanbrowsing',
 
   '77.88.8.8',
   '77.88.8.1',
+  '77.88.8.88',
+  '77.88.8.2',
+  '77.88.8.7',
+  '77.88.8.3',
   '2a02:6b8::feed:0ff',
   '2a02:6b8:0:1::feed:0ff',
+  '2a02:6b8::feed:bad',
+  '2a02:6b8:0:1::feed:bad',
+  '2a02:6b8::feed:a11',
+  '2a02:6b8:0:1::feed:a11',
+  'yandex',
 
   '156.154.70.1',
   '156.154.71.1',
@@ -1394,18 +1532,65 @@ const commonDnsList = [
   '2610:a1:1019::1',
 
   '194.242.2.2',
+  '194.242.2.3',
+  '194.242.2.4',
+  '194.242.2.5',
+  '194.242.2.6',
+  '194.242.2.9',
   '2a07:e340::2',
+  '2a07:e340::3',
+  '2a07:e340::4',
+  '2a07:e340::5',
+  '2a07:e340::6',
+  '2a07:e340::9',
+  'mullvad',
 
   '74.82.42.42',
   '2001:470:20::2',
+
+  '185.222.222.222',
+  '45.11.45.11',
+  '2a09::',
+  '2a11::',
+  'dns.sb',
 
   'nextdns',
 
   'dns.apple',
 ];
 
-const commonDnsIps = new Set(commonDnsList.filter(isIpAddress));
+const commonDnsIps = new Set(commonDnsList.filter(isIpAddress).map(canonicalIp));
 const commonDnsKeywords = commonDnsList.filter((dns) => !isIpAddress(dns));
+
+function canonicalIp(ip) {
+  if (!ip.includes(':')) return ip;
+  const halves = ip.split('::');
+  if (halves.length > 2) return ip;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const fill = 8 - head.length - tail.length;
+  if (halves.length === 2 ? fill < 1 : fill !== 0) return ip;
+  const groups = [...head, ...Array(halves.length === 2 ? fill : 0).fill('0'), ...tail];
+  if (!groups.every((group) => /^[0-9a-f]{1,4}$/.test(group))) return ip;
+  const parts = groups.map((group) => parseInt(group, 16).toString(16));
+  let bestStart = -1;
+  let bestLength = 1;
+  for (let i = 0; i < 8; ) {
+    if (parts[i] !== '0') {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < 8 && parts[j] === '0') j++;
+    if (j - i > bestLength) {
+      bestStart = i;
+      bestLength = j - i;
+    }
+    i = j;
+  }
+  if (bestStart < 0) return parts.join(':');
+  return `${parts.slice(0, bestStart).join(':')}::${parts.slice(bestStart + bestLength).join(':')}`;
+}
 
 function dnsHost(dns) {
   let host = dns.replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/, 1)[0];
@@ -1415,15 +1600,60 @@ function dnsHost(dns) {
   return host.indexOf(':') === host.lastIndexOf(':') ? host.split(':')[0] : host;
 }
 
-const chinaDNS = ['223.6.6.6#DIRECT', '119.29.29.29#DIRECT'];
+const chinaDNS = ['https://223.5.5.5/dns-query#DIRECT', 'https://doh.pub/dns-query#DIRECT'];
 const douyinDNS = ['180.184.1.1#DIRECT', '180.184.2.2#DIRECT'];
-const policyDNS = (group) => [`1.1.1.1#${group}`, `8.8.8.8#${group}`];
+const policyDNS = (group) => [`tcp://1.1.1.1#${group}`, `8.8.8.8#${group}`];
 const foreignDNS = policyDNS('默认代理');
-const defaultDNS = ['114.114.114.114#DIRECT', '119.29.29.29#DIRECT'];
+const defaultDNS = ['223.6.6.6#DIRECT', '119.29.29.29#DIRECT'];
 const proxyServerDNS = [
   'https://223.5.5.5/dns-query#DIRECT',
   'https://doh.pub/dns-query#DIRECT',
 ];
+
+const snifferConfig = {
+  enable: true,
+  'force-dns-mapping': true,
+  'parse-pure-ip': true,
+  'override-destination': true,
+  sniff: {
+    HTTP: {
+      ports: ['80', '8080-8880'],
+    },
+    TLS: {
+      ports: ['443', '8443'],
+    },
+    QUIC: {
+      ports: ['443', '8443'],
+    },
+  },
+  'skip-domain': [
+    'Mijia Cloud',
+    '+.push.apple.com',
+  ],
+  'skip-dst-address': [
+    '91.105.192.0/23',
+    '91.108.4.0/22',
+    '91.108.8.0/21',
+    '91.108.16.0/21',
+    '91.108.56.0/22',
+    '95.161.64.0/20',
+    '149.154.160.0/20',
+    '185.76.151.0/24',
+    '194.221.250.50/32',
+    '2001:67c:4e0::/44',
+    '2001:b28:f230::/44',
+    '2a0a:f280::/29',
+    '127.0.0.0/8',
+    '10.0.0.0/8',
+    '172.16.0.0/12',
+    '192.168.0.0/16',
+    '100.64.0.0/10',
+    '169.254.0.0/16',
+    '::1/128',
+    'fc00::/7',
+    'fe80::/10',
+  ],
+};
 
 /**
  * hosts 匹配优先级：精确 > +. > . > *（同级按出现顺序）
@@ -1689,16 +1919,30 @@ function buildDnsAndHostsConfig(config, filteredProxies, dnsPolicyGroups) {
 
   const originalDnsConfig = config.dns || {};
 
-  const proxyServerNameservers = originalDnsConfig['proxy-server-nameserver'] || [];
-  const listenValue = originalDnsConfig.listen;
+  const listenMatch =
+    typeof originalDnsConfig.listen === 'string'
+      ? originalDnsConfig.listen.trim().toLowerCase().match(/^(?:\[([^\]]*)\]|([^:]*)):(\d+)$/)
+      : null;
+  const listenHost = listenMatch ? canonicalIp(listenMatch[1] ?? listenMatch[2]) : '';
+  const listenPort = listenMatch?.[3] ?? '';
+  const isLoopbackHost = (host) => host === '127.0.0.1' || host === '::1' || host === 'localhost';
+  const isListenDns = (dns) => {
+    if (!listenPort || dns == null) return false;
+    const raw = String(dns).trim().toLowerCase().split('#', 1)[0].trim();
+    const m = raw.match(/^(?:(udp|tcp):\/\/)?(?:[^/?#@]*@)?(?:\[([^\]]*)\]|([^:/?#]+))(?::(\d+))?(?:[/?]|$)/);
+    if (!m || (m[4] || '53') !== listenPort) return false;
+    const host = canonicalIp(m[2] ?? m[3]);
+    return (
+      host === listenHost ||
+      (isLoopbackHost(host) &&
+        (listenHost === '' || listenHost === '0.0.0.0' || listenHost === '::' || isLoopbackHost(listenHost)))
+    );
+  };
 
-  const shouldRewriteByHosts =
-    proxyServerNameservers.length === 1 &&
-    typeof listenValue === 'string' &&
-    listenValue.length > 0 &&
-    (proxyServerNameservers.some((dns) => String(dns).toLowerCase().includes(listenValue.toLowerCase())) ||
-      (listenValue.includes('0.0.0.0') &&
-        proxyServerNameservers.some((dns) => String(dns).toLowerCase().includes('127.0.0.1'))));
+  const proxyServerNameservers = originalDnsConfig['proxy-server-nameserver'] || [];
+  const proxyPolicyValues = Object.values(originalDnsConfig['proxy-server-nameserver-policy'] || {}).flat();
+
+  const shouldRewriteByHosts = [...proxyServerNameservers, ...proxyPolicyValues].some(isListenDns);
 
   const mappedProxies = shouldRewriteByHosts ? applyHostsToProxies(filteredProxies, config.hosts) : filteredProxies;
 
@@ -1711,21 +1955,19 @@ function buildDnsAndHostsConfig(config, filteredProxies, dnsPolicyGroups) {
 
   const matchProxyDomain = createDomainMatcher(proxyDomains);
 
-  const privateProxyServerNameservers = shouldRewriteByHosts ? [] : proxyServerNameservers;
-
   const isCommonDns = (dns) => {
     const value = String(dns).trim().toLowerCase();
     if (value === 'system' || value === 'system://') return true;
 
     const host = dnsHost(value);
-    return commonDnsIps.has(host) || commonDnsKeywords.some((keyword) => host.includes(keyword));
+    return commonDnsIps.has(canonicalIp(host)) || commonDnsKeywords.some((keyword) => host.includes(keyword));
   };
 
   const privateDNS = [
     ...new Set(
-      [...(originalDnsConfig.nameserver || []), ...privateProxyServerNameservers]
+      [...(originalDnsConfig.nameserver || []), ...proxyServerNameservers]
         .map(stripDnsSuffix)
-        .filter((dns) => dns.length > 0 && !isCommonDns(dns)),
+        .filter((dns) => dns.length > 0 && !isCommonDns(dns) && !isListenDns(dns)),
     ),
   ];
 
@@ -1734,17 +1976,22 @@ function buildDnsAndHostsConfig(config, filteredProxies, dnsPolicyGroups) {
     ...originalDnsConfig['nameserver-policy'],
     ...originalDnsConfig['proxy-server-nameserver-policy'],
   })) {
-    if (!matchProxyDomain(domain)) continue;
+    if (!matchProxyDomain(domain) || dns == null) continue;
 
-    const stripedDns = Array.isArray(dns) ? dns.map(stripDnsSuffix).filter((d) => d.length > 0) : stripDnsSuffix(dns);
-    if (Array.isArray(stripedDns) && stripedDns.length === 0) continue;
+    const stripedDns = Array.isArray(dns)
+      ? dns.map(stripDnsSuffix).filter((d) => d.length > 0 && !isListenDns(d))
+      : stripDnsSuffix(dns);
+    if (Array.isArray(stripedDns) ? stripedDns.length === 0 : !stripedDns || isListenDns(stripedDns)) continue;
 
     matchedProxyPolicy[domain] = stripedDns;
   }
 
-  if (privateDNS.length > 0 && Object.keys(matchedProxyPolicy).length === 0) {
+  if (privateDNS.length > 0) {
+    const coveredPatterns = Object.keys(matchedProxyPolicy);
     for (const domain of proxyDomains) {
-      matchedProxyPolicy[domain] = privateDNS;
+      if (!coveredPatterns.some((pattern) => matchDomainPattern(pattern, domain))) {
+        matchedProxyPolicy[domain] = privateDNS;
+      }
     }
   }
 
@@ -1759,28 +2006,25 @@ function buildDnsAndHostsConfig(config, filteredProxies, dnsPolicyGroups) {
   const proxyFakeIpFilter = originalFakeIpFilter.filter(matchProxyDomain);
 
   const nameserverPolicy = {
+    '*': 'system',
     'rule-set:private': 'system',
     'rule-set:douyin': douyinDNS,
   };
   for (const [provider, group] of dnsPolicyGroups) {
     nameserverPolicy[`rule-set:${provider}`] ??= policyDNS(group);
   }
-  delete nameserverPolicy['rule-set:cn'];
-  delete nameserverPolicy['rule-set:geolocation-!cn'];
-  if (ruleOptionsEnable.优先国内DNS加速) {
-    nameserverPolicy['rule-set:geolocation-!cn'] = foreignDNS;
-  } else {
-    nameserverPolicy['rule-set:cn'] = chinaDNS;
-  }
+  nameserverPolicy[`rule-set:${['cn', ...directDnsRuleProviders].join(',')}`] = chinaDNS;
 
   const dns = {
     enable: true,
     ipv6: true,
+    'cache-algorithm': 'arc',
     'default-nameserver': defaultDNS,
     'enhanced-mode': 'fake-ip',
     'fake-ip-filter': [
       '*',
       'rule-set:cn',
+      ...directDnsRuleProviders.map((provider) => `rule-set:${provider}`),
       'rule-set:private',
       'rule-set:fakeip_filter',
       'rule-set:connectcheck',
@@ -1789,10 +2033,11 @@ function buildDnsAndHostsConfig(config, filteredProxies, dnsPolicyGroups) {
     ],
     'fake-ip-range': '198.18.0.1/15',
     'fake-ip-range6': '2001:2::1/48',
-    nameserver: ruleOptionsEnable.优先国内DNS加速 ? chinaDNS : foreignDNS,
+    nameserver: foreignDNS,
     'nameserver-policy': nameserverPolicy,
     'proxy-server-nameserver': proxyServerDNS,
     'direct-nameserver': chinaDNS,
+    'direct-nameserver-follow-policy': true,
     ...(Object.keys(proxyServerPolicy).length > 0 && {
       'proxy-server-nameserver-policy': proxyServerPolicy,
     }),
@@ -1844,6 +2089,7 @@ function main(config) {
 
   newConfig.dns = dns;
   newConfig.hosts = hosts;
+  newConfig.sniffer = snifferConfig;
 
   newConfig.profile = {
     'store-selected': true,
@@ -1864,9 +2110,9 @@ function main(config) {
 
   newConfig.rules = [
     ...prefixRules,
-    ...(ruleOptionsEnable.禁用内核QUIC流量 ? blockQuicRules : []),
     ...priorityRules,
     ...directRules,
+    ...(ruleOptionsEnable.禁用内核QUIC流量 ? blockQuicRules : []),
     ...functionalRules,
     'RULE-SET,geolocation-!cn,默认代理',
     'RULE-SET,cn_ip,直连',

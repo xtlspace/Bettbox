@@ -108,6 +108,11 @@ _AppSettingProps _$AppSettingPropsFromJson(
       : LocalPingOptions.fromJson(
           json['localPingOptions'] as Map<String, dynamic>,
         ),
+  tracerouteOptions: json['tracerouteOptions'] == null
+      ? const TracerouteOptions()
+      : TracerouteOptions.fromJson(
+          json['tracerouteOptions'] as Map<String, dynamic>,
+        ),
   mobileDashboardSizes:
       (json['mobileDashboardSizes'] as Map<String, dynamic>?)?.map(
         (k, e) => MapEntry(k, e as String),
@@ -183,6 +188,7 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'ipRiskAlert': instance.ipRiskAlert,
       'iperfOptions': instance.iperfOptions,
       'localPingOptions': instance.localPingOptions,
+      'tracerouteOptions': instance.tracerouteOptions,
       'mobileDashboardSizes': instance.mobileDashboardSizes,
       'desktopDashboardSizes': instance.desktopDashboardSizes,
     };
@@ -462,6 +468,8 @@ _NetworkProps _$NetworkPropsFromJson(Map<String, dynamic> json) =>
             json['profileSwitchMode'],
           ) ??
           ProfileSwitchMode.hotReload,
+      bypassDomainRevision:
+          (json['bypassDomainRevision'] as num?)?.toInt() ?? 1,
     );
 
 Map<String, dynamic> _$NetworkPropsToJson(
@@ -472,6 +480,7 @@ Map<String, dynamic> _$NetworkPropsToJson(
   'bypassPrivateRoute': instance.bypassPrivateRoute,
   'bypassPrivateRouteAddress': instance.bypassPrivateRouteAddress,
   'profileSwitchMode': _$ProfileSwitchModeEnumMap[instance.profileSwitchMode]!,
+  'bypassDomainRevision': instance.bypassDomainRevision,
 };
 
 const _$ProfileSwitchModeEnumMap = {

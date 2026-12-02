@@ -81,6 +81,13 @@ class App {
     await methodChannel.invokeMethod<void>('requestPackageListPermission');
   }
 
+  Future<bool> requestLocalNetworkPermission() async {
+    final result = await methodChannel.invokeMethod<bool>(
+      'requestLocalNetworkPermission',
+    );
+    return result ?? true;
+  }
+
   Future<void> openAppSettings() async {
     await methodChannel.invokeMethod<void>('openAppSettings');
   }
@@ -184,6 +191,10 @@ class App {
   Future<bool> isAndroidTV() async {
     final result = await methodChannel.invokeMethod<bool>('isAndroidTV');
     return result ?? false;
+  }
+
+  Future<String?> getAndroidId() async {
+    return await methodChannel.invokeMethod<String>('getAndroidId');
   }
 }
 

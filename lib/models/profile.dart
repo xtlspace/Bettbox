@@ -89,8 +89,8 @@ abstract class Profile with _$Profile {
     @Default(false) bool managedStyleApplied,
     String? ageSecretKey,
     @Default(false) bool skipCertVerify,
-    @Default(false) bool directUpdate,
     String? userAgent,
+    @Default(false) bool sendDeviceHeaders,
     @JsonKey(name: 'group-switches')
     @Default({})
     Map<String, bool> groupSwitches,
@@ -144,6 +144,7 @@ abstract class ProfileBundle with _$ProfileBundle {
     @Default(BundleReport()) BundleReport report,
     @Default({}) Map<String, String> failures,
     @Default(false) bool collapsed,
+    String? scriptKey,
   }) = _ProfileBundle;
 
   factory ProfileBundle.fromJson(Map<String, Object?> json) =>
@@ -345,9 +346,11 @@ extension ProfileExtension on Profile {
       final source = await request.fetchProfileSource(
         url,
         downloadPath,
-        direct: directUpdate,
         skipCertVerify: skipCertVerify,
         userAgent: userAgent,
+        headers: sendDeviceHeaders
+            ? await deviceIdentity.headers
+            : const <String, String>{},
       );
       final headers = source.headers;
       final disposition = headers?['content-disposition']?.firstOrNull;

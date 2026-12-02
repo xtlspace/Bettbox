@@ -281,10 +281,7 @@ func updateConfig(params *UpdateParams) {
 	updateListeners()
 }
 
-var (
-	mmdbUnloaded bool
-	asnUnloaded  bool
-)
+var geoDataLock sync.Mutex
 
 func checkActiveGeoUsage() (hasMMDB, hasSite, hasASN bool) {
 	for _, r := range tunnel.Rules() {
@@ -351,29 +348,19 @@ func checkActiveGeoUsage() (hasMMDB, hasSite, hasASN bool) {
 }
 
 func tryUnloadGeoData() {
+	geoDataLock.Lock()
+	defer geoDataLock.Unlock()
 	hasMMDB, _, hasASN := checkActiveGeoUsage()
 
-	if hasMMDB {
-		mmdbUnloaded = false
-	} else if !mmdbUnloaded && geodata.GeoIpEnable() {
+	if !hasMMDB && geodata.GeoIpEnable() {
 		if _, err := os.Stat(constant.Path.MMDB()); err == nil {
-			if reader := mmdb.IPInstance().Reader; reader != nil {
-				_ = reader.Close()
-			}
-			mmdb.ReloadIP()
-			mmdbUnloaded = true
+			_ = mmdb.ReplaceIP(nil)
 		}
 	}
 
-	if hasASN {
-		asnUnloaded = false
-	} else if !asnUnloaded && geodata.ASNEnable() {
+	if !hasASN && geodata.ASNEnable() {
 		if _, err := os.Stat(constant.Path.ASN()); err == nil {
-			if reader := mmdb.ASNInstance().Reader; reader != nil {
-				_ = reader.Close()
-			}
-			mmdb.ReloadASN()
-			asnUnloaded = true
+			_ = mmdb.ReplaceASN(nil)
 		}
 	}
 }
@@ -526,8 +513,11 @@ func setupConfig(params *SetupParams) (global string, err error) {
 	preloadBundledRuleSets(prepared.rawCfg)
 	applyStart := time.Now()
 	oldProxies, oldProviders := tunnel.Proxies(), tunnel.Providers()
+	closeOverlays(oldProxies, oldProviders)
 	currentConfig = prepared.cfg
+	geoDataLock.Lock()
 	currentRawConfig = residentRawConfig(prepared.rawCfg)
+	geoDataLock.Unlock()
 	currentTunInet6 = prepared.tunInet6
 	hub.ApplyConfig(currentConfig)
 	closeIdleOutbounds(oldProxies, oldProviders)
