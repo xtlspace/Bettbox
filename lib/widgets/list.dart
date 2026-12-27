@@ -12,6 +12,7 @@ import 'card.dart';
 import 'input.dart';
 import 'scaffold.dart';
 import 'sheet.dart';
+import 'wallpaper.dart';
 
 class Delegate {
   const Delegate();
@@ -99,6 +100,7 @@ class OptionsDelegate<T> extends Delegate {
   final String Function(T value) textBuilder;
   final String? Function(T value)? subtitleBuilder;
   final Function(T? value) onChanged;
+  final bool enabled;
 
   const OptionsDelegate({
     required this.title,
@@ -107,6 +109,7 @@ class OptionsDelegate<T> extends Delegate {
     this.subtitleBuilder,
     required this.value,
     required this.onChanged,
+    this.enabled = true,
   });
 }
 
@@ -459,6 +462,7 @@ class ListItem<T> extends StatelessWidget implements HasLeadingWidget {
       final optionsDelegate = delegate as OptionsDelegate<T>;
       return _buildListTile(
         context,
+        enabled: optionsDelegate.enabled,
         onTap: () async {
           final value = await globalState.showAdaptiveSheet<T>(
             nested: isInBottomSheet(context),
@@ -509,14 +513,17 @@ class ListItem<T> extends StatelessWidget implements HasLeadingWidget {
         onLongPress: checkboxDelegate.onLongPress,
         trailing: Padding(
           padding: const EdgeInsets.only(right: 8),
-          child: AppIcon(
-            checkboxDelegate.value
-                ? Icons.check_circle_rounded
-                : Icons.circle_outlined,
-            size: 24,
-            color: checkboxDelegate.value
-                ? context.colorScheme.primary
-                : context.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+          child: Semantics(
+            checked: checkboxDelegate.value,
+            child: AppIcon(
+              checkboxDelegate.value
+                  ? Icons.check_circle_rounded
+                  : Icons.circle_outlined,
+              size: 24,
+              color: checkboxDelegate.value
+                  ? context.colorScheme.primary
+                  : context.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
           ),
         ),
       );
@@ -539,9 +546,14 @@ class ListItem<T> extends StatelessWidget implements HasLeadingWidget {
             Transform.scale(
               scale: 0.86,
               alignment: Alignment.centerRight,
-              child: Switch(
-                value: switchDelegate.value,
-                onChanged: switchDelegate.onChanged,
+              child: Semantics(
+                toggled: switchDelegate.value,
+                child: ExcludeSemantics(
+                  child: Switch(
+                    value: switchDelegate.value,
+                    onChanged: switchDelegate.onChanged,
+                  ),
+                ),
               ),
             ),
           ],
@@ -558,12 +570,16 @@ class ListItem<T> extends StatelessWidget implements HasLeadingWidget {
             radioDelegate.onChanged!(radioDelegate.value);
           }
         },
-        leading: AppIcon(
-          isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
-          size: 21,
-          color: isSelected
-              ? context.colorScheme.primary
-              : context.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+        leading: Semantics(
+          checked: isSelected,
+          inMutuallyExclusiveGroup: true,
+          child: AppIcon(
+            isSelected ? Icons.check_circle_rounded : Icons.circle_outlined,
+            size: 21,
+            color: isSelected
+                ? context.colorScheme.primary
+                : context.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+          ),
         ),
         trailing: trailing,
       );
@@ -581,6 +597,30 @@ bool _itemHasLeading(Widget widget) {
     return widget.leading != null;
   }
   return false;
+}
+
+class ListItemValue extends StatelessWidget {
+  final String value;
+
+  const ListItemValue(this.value, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 140),
+      child: Text(
+        value,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.end,
+        textWidthBasis: TextWidthBasis.longestLine,
+        style: context.textTheme.bodyMedium?.copyWith(
+          fontSize: 13.5,
+          color: context.colorScheme.onSurfaceVariant.opacity80,
+        ),
+      ),
+    );
+  }
 }
 
 class ListHeader extends StatelessWidget {
@@ -614,23 +654,32 @@ class ListHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .opacity80,
-                    fontWeight: FontWeight.w600,
+                WallpaperLabel(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant
+                              .opacity80,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (subTitle != null)
+                        Text(
+                          subTitle!,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context).colorScheme.outline,
+                              ),
+                        ),
+                    ],
                   ),
                 ),
-                if (subTitle != null)
-                  Text(
-                    subTitle!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-                  ),
               ],
             ),
           ),
@@ -747,13 +796,9 @@ class ContinuousListItem extends StatelessWidget {
     );
 
     return _ContinuousItemFrame(
-      color: isLight
-          ? Color.lerp(
-              context.colorScheme.surface,
-              context.colorScheme.surfaceContainerLowest,
-              0.5,
-            )!
-          : context.colorScheme.surfaceContainerHigh,
+      color: context.colorScheme.cardColor.withValues(
+        alpha: WallpaperScope.translucencyOf(context),
+      ),
       borderRadius: BorderRadius.vertical(
         top: isFirst ? const Radius.circular(20) : Radius.zero,
         bottom: isLast ? const Radius.circular(20) : Radius.zero,

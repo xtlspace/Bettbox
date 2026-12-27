@@ -9,6 +9,7 @@ import 'package:bett_box/pages/media_unlock.dart';
 import 'package:bett_box/pages/speed_test.dart';
 import 'package:bett_box/state.dart';
 import 'package:bett_box/views/profiles/nodes.dart';
+import 'package:bett_box/views/proxies/delay_stability.dart';
 import 'package:bett_box/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -44,16 +45,23 @@ Future<void> showProxyActions(
   final anchor = position == null ? _anchorOf(context) : null;
   if (position == null && anchor == null) return;
   if (proxyGroup != null) {
+    final items = await _groupProxyItems(
+      context,
+      proxyGroup,
+      proxyGroupSelected,
+    );
+    if (!context.mounted) return;
     await showContextMenu(
       context,
       position: position,
       anchor: anchor,
-      items: _groupProxyItems(context, proxyGroup, proxyGroupSelected),
+      items: items,
       header: _ProxyMenuHeader(
         proxyGroup.name,
         type: proxyGroup.type.name,
         onTap: onLocateGroup,
       ),
+      maxWidth: system.isDesktop ? 480 : 300,
     );
     return;
   }
@@ -91,6 +99,20 @@ Future<void> showProxyActions(
       label: appLocalizations.ipRiskCheck,
       onPressed: coreRunning ? () => _checkIpRisk(context, proxy.name) : null,
     ),
+    if (!delayAddresslessTypes.contains(proxy.type))
+      PopupMenuItemData(
+        icon: Icons.timeline,
+        label: appLocalizations.delayStability,
+        onPressed: () {
+          if (!context.mounted) return;
+          showDelayStability(
+            context,
+            proxy: proxy,
+            groupName: groupName,
+            testUrl: testUrl,
+          );
+        },
+      ),
     if (groupType.isComputedSelected)
       PopupMenuItemData(
         icon: locked ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
@@ -114,19 +136,20 @@ Future<void> showProxyActions(
   );
 }
 
-List<PopupMenuItemData> _groupProxyItems(
+Future<List<PopupMenuItemData>> _groupProxyItems(
   BuildContext context,
   Group group,
   String selectedName,
-) {
+) async {
   final textTheme = context.textTheme;
   final appController = globalState.appController;
   final current = group.getCurrentSelectedName(selectedName);
   final selectable =
       group.type == GroupType.Selector || group.type.isComputedSelected;
-  final proxies = appController.getSortProxies(
+  final proxies = await appController.getSortProxies(
     proxies: group.all,
     sortType: globalState.config.proxiesStyle.sortType,
+    groupName: group.name,
     testUrl: group.testUrl,
   );
   final delayStyle = textTheme.labelSmall?.copyWith(
@@ -138,6 +161,8 @@ List<PopupMenuItemData> _groupProxyItems(
         icon: item.name == current
             ? Icons.check_circle_rounded
             : Icons.circle_outlined,
+        checked: item.name == current,
+        exclusive: true,
         label: item.name,
         trailing: switch (appController.getTrayProxyDelay(
           proxyName: item.name,
@@ -169,7 +194,11 @@ ProxyNode? _libraryNodeOf(String name) {
   if (profileId == null || profile == null) return null;
   for (final node in config.nodes) {
     if (node.name == name &&
-        node.activeOf(profileId, managed: profile.isManaged)) {
+        node.activeOf(
+          profileId,
+          managed: profile.isManaged,
+          scripted: globalState.nodesScripted(profile),
+        )) {
       return node;
     }
   }
@@ -364,30 +393,34 @@ class _ProxyMenuHeader extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, 12, onTap == null ? 22 : 12, 10),
       child: Row(
         children: [
-          Flexible(
-            child: EmojiText(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onSurface,
-              ),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: EmojiText(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+                if (type != null)
+                  Text(
+                    ' - $type',
+                    style: style?.copyWith(color: colorScheme.onSurfaceVariant),
+                  ),
+              ],
             ),
           ),
-          if (type != null)
-            Text(
-              ' - $type',
-              style: style?.copyWith(color: colorScheme.onSurfaceVariant),
-            ),
-          if (onTap != null) ...[
-            const Spacer(),
+          if (onTap != null)
             AppIcon(
               Icons.chevron_right_rounded,
               size: 22,
               color: colorScheme.onSurfaceVariant,
             ),
-          ],
         ],
       ),
     );

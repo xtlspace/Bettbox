@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'nodes.dart';
 import 'overlay_status.dart';
-import 'scripts.dart';
+import 'script_options.dart';
 
 const _udpTransportTypes = {
   'wireguard',
@@ -30,12 +30,16 @@ const _unpickableGroups = {'自动选择', managedAnchorGroup};
 class _Pick extends StatelessWidget {
   final String label;
   final bool selected;
+  final bool exclusive;
+  final bool checkable;
   final VoidCallback onTap;
 
   const _Pick({
     required this.label,
     required this.selected,
     required this.onTap,
+    this.exclusive = false,
+    this.checkable = true,
   });
 
   @override
@@ -49,12 +53,17 @@ class _Pick extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          child: EmojiText(
-            label,
-            style: context.textTheme.labelLarge?.copyWith(
-              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+        child: Semantics(
+          button: !checkable,
+          checked: checkable ? selected : null,
+          inMutuallyExclusiveGroup: exclusive,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            child: EmojiText(
+              label,
+              style: context.textTheme.labelLarge?.copyWith(
+                color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -150,6 +159,7 @@ class _BindingEditor extends StatelessWidget {
                 _Pick(
                   label: name,
                   selected: front == name,
+                  exclusive: true,
                   onTap: () => onChanged(
                     binding.copyWith(
                       front: name,
@@ -164,6 +174,7 @@ class _BindingEditor extends StatelessWidget {
                 _Pick(
                   label: appLocalizations.chooseFront,
                   selected: false,
+                  checkable: false,
                   onTap: onPickFront,
                 ),
             ],
@@ -200,7 +211,7 @@ class _BindingEditor extends StatelessWidget {
   }
 }
 
-class EditNodeView extends ConsumerStatefulWidget {
+class EditNodeView extends ConsumerStatefulWidget with WallpaperProfilesTarget {
   final ProxyNode? node;
   final ValueNotifier<bool> ready;
 
@@ -216,8 +227,10 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
       widget.node ?? const ProxyNode(id: '', proxy: {});
   late NodeRole _role = _initial.role;
   late bool _managedEnable = _initial.managedEnable;
+  late bool _autoConnect = _initial.autoConnect;
   late NodeBinding _managed = _initial.managed;
   late NodeBinding? _binding;
+  late final bool _scripted;
   bool _managedExpanded = false;
   bool _frontUdp = true;
   String? _udpFront;
@@ -234,7 +247,12 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
     super.initState();
     final profile = ref.read(currentProfileProvider);
     final managed = profile == null || profile.isManaged;
-    _binding = managed ? null : _initial.bindings[profile.id];
+    _scripted = !managed && globalState.nodesScripted(profile);
+    _binding = managed
+        ? null
+        : _scripted
+        ? (_initial.scriptEnable ? _initial.script : null)
+        : _initial.bindings[profile.id];
     unawaited(_loadManaged());
     unawaited(_syncFrontUdp());
     ref.listenManual(
@@ -360,7 +378,7 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
         orElse: () => node,
       );
       final bindings = {...latest.bindings};
-      if (profile != null && !profile.isManaged) {
+      if (profile != null && !profile.isManaged && !_scripted) {
         if (_binding case final binding?) {
           bindings[profile.id] = binding;
         } else {
@@ -371,7 +389,10 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
         role: _role,
         managedEnable: _managedEnable,
         managed: _managed,
+        scriptEnable: _scripted ? _binding != null : latest.scriptEnable,
+        script: _scripted ? _binding ?? latest.script : latest.script,
         bindings: bindings,
+        autoConnect: _autoConnect,
       );
       if (saved) {
         notifier.setNode(updated);
@@ -427,15 +448,13 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
     );
   }
 
-  Future<void> _handleDelete(ProxyNode node) async {
-    final res = await globalState.showMessage(
-      title: appLocalizations.tip,
-      message: TextSpan(
-        text: appLocalizations.deleteTip(appLocalizations.node),
-      ),
-    );
-    if (res != true || !mounted) return;
-    ref.read(nodesProvider.notifier).remove(node.id);
+  Future<void> handleDelete() async {
+    final node = widget.node;
+    if (node == null) return;
+    final deleted = await globalState.appController.deleteNodes({
+      node.id,
+    }, message: appLocalizations.deleteTip(appLocalizations.node));
+    if (!deleted || !mounted) return;
     Navigator.of(context).pop();
   }
 
@@ -582,15 +601,21 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
         children: [
           ListItem(
             title: EmojiText(node.name),
-            subtitle: node.isSupported
-                ? Text(node.typeLabel)
-                : Text(
-                    '${node.typeLabel} · ${appLocalizations.overlayUnsupported}',
-                    style: TextStyle(color: context.colorScheme.error),
-                  ),
+            subtitle: Text(node.typeLabel),
             trailing: const AppIcon(Icons.edit_outlined),
             onTap: () => _handleEdit(node),
           ),
+          if (node.isOverlay && node.isSupported) ...[
+            _buildDivider(),
+            ListItem.switchItem(
+              title: Text(appLocalizations.overlayAutoConnect),
+              subtitle: Text(appLocalizations.overlayAutoConnectDesc),
+              delegate: SwitchDelegate(
+                value: _autoConnect,
+                onChanged: (value) => setState(() => _autoConnect = value),
+              ),
+            ),
+          ],
           if (!node.isOverlay) ...[
             _buildDivider(),
             ListItem(
@@ -641,6 +666,20 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
 
   List<Widget> _buildManaged(bool managed) {
     final landing = _role == NodeRole.landing;
+    final ids = {for (final node in _nodes) node.id};
+    final nodeFronts = ref.watch(
+      nodesProvider.select(
+        (nodes) => [
+          for (final node in nodes)
+            if (!ids.contains(node.id) &&
+                !node.isLanding &&
+                node.enable &&
+                node.isSupported &&
+                node.managedEnable)
+              node.name,
+        ],
+      ),
+    );
     return [
       _buildSwitch(
         title: appLocalizations.applyManaged,
@@ -653,7 +692,7 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
         _buildCard(
           _BindingEditor(
             binding: _managed,
-            fronts: _regions,
+            fronts: [..._regions, ...nodeFronts],
             groups: _managedGroups,
             tip: appLocalizations.managedNodeTip,
             warning: managed && !_frontUdp
@@ -674,7 +713,9 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
     return [
       _buildSwitch(
         title: appLocalizations.injectNode,
-        subtitle: appLocalizations.injectNodeDesc,
+        subtitle: _scripted
+            ? appLocalizations.injectNodeGlobalDesc
+            : appLocalizations.injectNodeDesc,
         value: binding != null,
         onChanged: (value) => setState(() {
           _binding = value ? const NodeBinding() : null;
@@ -699,9 +740,7 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
                   landing: landing,
                   groups: [
                     for (final group in groups)
-                      if (group.type == GroupType.Selector &&
-                          group.name != GroupName.GLOBAL.name)
-                        group.name,
+                      if (group.name != GroupName.GLOBAL.name) group.name,
                   ],
                   onPickFront: _handlePickFront,
                   onChanged: (value) => setState(() => _binding = value),
@@ -762,22 +801,6 @@ class EditNodeViewState extends ConsumerState<EditNodeView> {
               ),
             ),
             if (expanded) ..._buildManaged(managed),
-          ],
-          if (widget.node case final node?) ...[
-            const SizedBox(height: 20),
-            Center(
-              child: TextButton.icon(
-                onPressed: () => _handleDelete(node),
-                icon: AppIcon(
-                  Icons.delete_outlined,
-                  color: context.colorScheme.error,
-                ),
-                label: Text(
-                  appLocalizations.delete,
-                  style: TextStyle(color: context.colorScheme.error),
-                ),
-              ),
-            ),
           ],
         ],
       ),

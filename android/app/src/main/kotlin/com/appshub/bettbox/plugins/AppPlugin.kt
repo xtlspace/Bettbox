@@ -18,6 +18,7 @@ import android.util.Base64
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -25,12 +26,14 @@ import androidx.core.graphics.drawable.IconCompat
 import com.appshub.bettbox.receivers.InstallResultReceiver
 import com.appshub.bettbox.BettboxApplication
 import com.appshub.bettbox.GlobalState
+import com.appshub.bettbox.MainActivity
 import com.appshub.bettbox.R
 import com.appshub.bettbox.extensions.awaitResult
 import com.appshub.bettbox.extensions.getActionIntent
 import com.appshub.bettbox.models.Package
 import com.appshub.bettbox.widget.HomeWidgets
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -244,6 +247,15 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 activityRef?.get()?.moveTaskToBack(true)
                 result.success(true)
             }
+            "exitApp" -> {
+                result.success(true)
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    FlutterEngineCache.getInstance().remove(MainActivity.MAIN_ENGINE_ID)
+                    GlobalState.flutterEngine = null
+                    activityRef?.get()?.finishAndRemoveTask()
+                    kotlin.system.exitProcess(0)
+                }
+            }
             "notifyLowMemory" -> {
                 GlobalState.notifyLowMemory()
                 result.success(true)
@@ -350,6 +362,14 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
         val file = File(path)
         if (!file.isFile) return false
         val context = BettboxApplication.getAppContext()
+        val viewed = runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.update", file)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(intent)
+        }.isSuccess
+        if (viewed) return true
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         params.setAppPackageName(context.packageName)

@@ -359,15 +359,24 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
       _updateTabController(groups.length, 0);
     }
 
+    final tabController = _tabController;
+    if (tabController == null) return const SizedBox();
     final ProxyGroupViewKeyMap keyMap = {};
-    final children = groups.map((group) {
+    final children = groups.indexed.map((entry) {
+      final (index, group) = entry;
       final key = _keyMap.putIfAbsent(
         group.name,
         () => GlobalObjectKey<_ProxyGroupViewState>(group.name),
       );
       keyMap[group.name] = key;
-      return KeepScope(
-        keep: true,
+      return ListenableBuilder(
+        listenable: tabController,
+        builder: (_, child) => KeepScope(
+          keep:
+              (tabController.index - index).abs() <= 1 ||
+              tabController.previousIndex == index,
+          child: child!,
+        ),
         child: ProxyGroupView(
           key: key,
           group: group,
@@ -513,7 +522,7 @@ class _ProxyGroupViewState extends ConsumerState<ProxyGroupView> {
         child: GridView.builder(
           key: _getPageStorageKey(),
           controller: _controller,
-          scrollCacheExtent: const ScrollCacheExtent.viewport(1.0),
+          scrollCacheExtent: const ScrollCacheExtent.pixels(250),
           padding: EdgeInsets.only(
             top: 8,
             left: 16,
@@ -630,19 +639,21 @@ class _DelayTestButtonState extends ConsumerState<DelayTestButton>
         return Stack(
           alignment: Alignment.center,
           children: [
-            FloatingActionButton.extended(
-              heroTag: null,
-              onPressed:
-                  delayTestCoordinator.isTesting || widget.groupName.isEmpty
-                  ? null
-                  : _healthcheck,
-              icon: Transform.scale(
-                scale: contentScale,
-                child: Icon(context.resolveIcon(Icons.network_ping)),
-              ),
-              label: Transform.scale(
-                scale: contentScale,
-                child: Text(appLocalizations.startTest),
+            WallpaperFab(
+              child: FloatingActionButton.extended(
+                heroTag: null,
+                onPressed:
+                    delayTestCoordinator.isTesting || widget.groupName.isEmpty
+                    ? null
+                    : _healthcheck,
+                icon: Transform.scale(
+                  scale: contentScale,
+                  child: Icon(context.resolveIcon(Icons.network_ping)),
+                ),
+                label: Transform.scale(
+                  scale: contentScale,
+                  child: Text(appLocalizations.startTest),
+                ),
               ),
             ),
             if (showLoading)
@@ -654,7 +665,10 @@ class _DelayTestButtonState extends ConsumerState<DelayTestButton>
                     maxWidth: 30,
                     maxHeight: 16,
                     child: SpinKitThreeBounce(
-                      color: context.colorScheme.onPrimaryContainer,
+                      color:
+                          FloatingActionButtonTheme.of(context)
+                              .foregroundColor ??
+                          context.colorScheme.onPrimaryContainer,
                       size: 16,
                     ),
                   ),

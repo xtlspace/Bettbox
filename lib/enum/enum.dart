@@ -105,7 +105,11 @@ enum NavigationItemMode { mobile, desktop, more }
 
 enum Network { tcp, udp }
 
-enum ProxiesSortType { none, delay, name }
+enum ProxiesSortType { none, delay, stability, name }
+
+enum DelayChartMode { bars, scatter }
+
+enum SmartSensitivity { lazy, balanced, active }
 
 enum TunStack { gvisor, system, mixed, mips }
 
@@ -143,6 +147,7 @@ enum AppMessageType {
   iperf,
   localPing,
   traceroute,
+  tunForwarding,
 }
 
 enum InvokeMessageType { protect, process }
@@ -154,10 +159,6 @@ enum BackupScope { all, onlyProfiles }
 enum ChipType { action, delete }
 
 enum CommonCardType { plain, filled }
-//
-// extension CommonCardTypeExt on CommonCardType {
-//   CommonCardType get variant => CommonCardType.plain;
-// }
 
 enum ProxiesType { tab, list }
 
@@ -173,6 +174,10 @@ enum DnsMode {
   redirHost,
   hosts,
 }
+
+enum CacheAlgorithm { arc, lru }
+
+enum FilterMode { blacklist, whitelist, rule }
 
 enum ExternalControllerStatus {
   @JsonValue('')
@@ -256,7 +261,6 @@ enum ActionMethod {
   resetConnections,
   closeConnection,
   closeGroupConnections,
-  getDialerDependents,
   checkDialerUdp,
   getExternalProviders,
   getExternalProvider,
@@ -321,6 +325,11 @@ enum ActionMethod {
   testNode,
   getOverlayStatus,
   pruneOverlay,
+  getDelayHistory,
+  getDelayRanking,
+  getDelayHistoryUsage,
+  clearDelayHistory,
+  clearDelayScope,
 
   ///Android,
   setState,
@@ -486,7 +495,11 @@ enum DashboardWidget {
       DashboardTileSize.tall,
       DashboardTileSize.large,
     ],
-    trafficUsage => const [DashboardTileSize.tall, DashboardTileSize.wide],
+    trafficUsage => const [
+      DashboardTileSize.tall,
+      DashboardTileSize.wide,
+      DashboardTileSize.large,
+    ],
     profileInfo => const [
       DashboardTileSize.wide,
       DashboardTileSize.large,
@@ -496,6 +509,7 @@ enum DashboardWidget {
     intranetIp ||
     memoryInfo ||
     connectionsCount ||
+    providersInfo ||
     toolboxShortcut ||
     startButton => const [
       DashboardTileSize.small,
@@ -701,10 +715,21 @@ enum AppUpdateStatus { available, downloading, ready }
 
 enum StartSwitchStyle { tonal, outlined }
 
-enum ProfileUsageStyle { bar, ring, concentric }
+enum DashboardPanel {
+  zashboard('Zashboard'),
+  metacubexd('MetaCubeXD'),
+  yacd('Yacd');
+
+  const DashboardPanel(this.label);
+
+  final String label;
+}
+
+enum ProfileUsageStyle { single, bar, ring, concentric }
 
 extension ProfileUsageStyleExt on ProfileUsageStyle {
   String get localizedName => switch (this) {
+    ProfileUsageStyle.single => appLocalizations.usageStyleSingle,
     ProfileUsageStyle.bar => appLocalizations.usageStyleBar,
     ProfileUsageStyle.ring => appLocalizations.usageStyleRing,
     ProfileUsageStyle.concentric => appLocalizations.usageStyleConcentric,
@@ -834,3 +859,26 @@ enum RouteCategory {
   tech,
   other,
 }
+
+enum WallpaperEffect { top, clear, muted, blur, fade, original }
+
+enum WallpaperPage {
+  dashboard,
+  proxyTab,
+  profileTab,
+  toolTab,
+  connections,
+  logs,
+  toolbox,
+  tools,
+  proxies,
+  profiles,
+  settings,
+  editor;
+
+  static const tabs = {dashboard, proxyTab, profileTab, toolTab};
+}
+
+enum WallpaperSidebar { card, fade, none }
+
+enum ActionStyle { plain, circle, group, capsule }

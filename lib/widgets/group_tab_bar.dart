@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'effect.dart';
 import 'google_bottom_nav_bar.dart';
 import 'text.dart';
+import 'wallpaper.dart';
 
 class GroupTabBar extends ConsumerStatefulWidget {
   static const double height = 36;
@@ -35,6 +36,7 @@ class GroupTabBar extends ConsumerStatefulWidget {
 
 class _GroupTabBarState extends ConsumerState<GroupTabBar> {
   final _scrollController = ScrollController();
+  final _scrollKey = GlobalKey();
   final _rowKey = GlobalKey();
   final _haptic = SelectionHaptic();
   late final ValueNotifier<int> _selectedIndex = ValueNotifier<int>(
@@ -43,9 +45,12 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
   List<GlobalKey> _itemKeys = [];
   Animation<double>? _animation;
   bool _overflow = false;
+  bool _ready = false;
   bool _feedback = true;
   bool _expanded = false;
   final _wrapKey = GlobalKey();
+  final _wrapScrollKey = GlobalKey();
+  final _wrapController = ScrollController();
   double _wrapHeight = GroupTabBar.height;
   double? _extraHeight;
   double? _scrollTarget;
@@ -79,6 +84,7 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
   void dispose() {
     _detach(widget.controller);
     _scrollController.dispose();
+    _wrapController.dispose();
     _selectedIndex.dispose();
     super.dispose();
   }
@@ -112,10 +118,20 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
   }
 
   void _reveal(int index, {bool animate = true}) {
-    if (!mounted || !_scrollController.hasClients) return;
-    if (index < 0 || index >= _itemKeys.length) return;
-    final rowBox = _rowKey.currentContext?.findRenderObject();
+    if (!mounted || index < 0 || index >= _itemKeys.length) return;
     final itemBox = _itemKeys[index].currentContext?.findRenderObject();
+    if (_wrapController.hasClients) {
+      if (itemBox == null) return;
+      _wrapController.position.ensureVisible(
+        itemBox,
+        alignment: 0.5,
+        duration: animate ? const Duration(milliseconds: 220) : Duration.zero,
+        curve: Curves.easeOutCubic,
+      );
+      return;
+    }
+    if (!_scrollController.hasClients) return;
+    final rowBox = _rowKey.currentContext?.findRenderObject();
     if (rowBox is! RenderBox ||
         !rowBox.hasSize ||
         itemBox is! RenderBox ||
@@ -189,6 +205,9 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _reveal(_selectedIndex.value, animate: false),
       );
+    } else if (!_ready) {
+      _reveal(_selectedIndex.value, animate: false);
+      setState(() => _ready = true);
     }
     return false;
   }
@@ -209,35 +228,38 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
     }
   }
 
-  Widget _buildEdgeFade(Widget child) {
-    if (!_scrollController.hasClients) return child;
-    final position = _scrollController.position;
+  Widget _buildEdgeFade(ScrollController controller, Widget child) {
+    if (!controller.hasClients) return child;
+    final position = controller.position;
     if (!position.hasContentDimensions || position.maxScrollExtent <= 0) {
       return child;
     }
-    final leftFactor = (position.pixels / 20).clamp(0.0, 1.0);
-    final rightFactor = ((position.maxScrollExtent - position.pixels) / 20)
-        .clamp(0.0, 1.0);
-    if (leftFactor <= 0 && rightFactor <= 0) return child;
+    final startFactor = (position.pixels / 20).clamp(0.0, 1.0);
+    final endFactor = ((position.maxScrollExtent - position.pixels) / 20).clamp(
+      0.0,
+      1.0,
+    );
+    if (startFactor <= 0 && endFactor <= 0) return child;
+    final vertical = position.axis == Axis.vertical;
     return ShaderMask(
       shaderCallback: (bounds) {
-        if (bounds.width <= 0) {
+        final extent = vertical ? bounds.height : bounds.width;
+        if (extent <= 0) {
           return const LinearGradient(colors: [Colors.white, Colors.white])
               .createShader(bounds);
         }
-        final leftStop = (18 * leftFactor / bounds.width).clamp(0.0, 0.15);
-        final rightStop = (1.0 - (24 * rightFactor / bounds.width)).clamp(
-          0.82,
-          1.0,
-        );
+        final startStop = (18 * startFactor / extent).clamp(0.0, 0.15);
+        final endStop = (1.0 - (24 * endFactor / extent)).clamp(0.82, 1.0);
         return LinearGradient(
+          begin: vertical ? Alignment.topCenter : Alignment.centerLeft,
+          end: vertical ? Alignment.bottomCenter : Alignment.centerRight,
           colors: [
-            Colors.white.withValues(alpha: 1 - leftFactor),
+            Colors.white.withValues(alpha: 1 - startFactor),
             Colors.white,
             Colors.white,
-            Colors.white.withValues(alpha: 1 - rightFactor),
+            Colors.white.withValues(alpha: 1 - endFactor),
           ],
-          stops: [0.0, leftStop, rightStop, 1.0],
+          stops: [0.0, startStop, endStop, 1.0],
         ).createShader(bounds);
       },
       blendMode: BlendMode.dstIn,
@@ -250,9 +272,11 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
       widget.onMore?.call();
       return;
     }
-    setState(() => _expanded = !_expanded);
+    setState(() {
+      _expanded = !_expanded;
+      _ready = false;
+    });
     _reportExtraHeight();
-    if (_expanded) return;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _reveal(_selectedIndex.value, animate: false),
     );
@@ -325,21 +349,23 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
     final colorScheme = context.colorScheme;
     final isLight = colorScheme.brightness == Brightness.light;
 
-    final unselectedBg = isLight
+    final opacity = WallpaperScope.translucencyOf(context);
+    final solidBg = isLight
         ? colorScheme.surfaceContainerLowest
         : colorScheme.surfaceContainerLow;
+    final unselectedBg = solidBg.withValues(alpha: opacity);
     final selectedBg = isLight
         ? Color.alphaBlend(
-            colorScheme.secondaryContainer.withValues(alpha: 0.78),
+            colorScheme.primary.withValues(alpha: 0.125),
             colorScheme.surfaceContainerLowest,
           )
         : Color.alphaBlend(
             colorScheme.primary.withValues(alpha: 0.18),
-            unselectedBg,
+            solidBg,
           );
-    final unselectedBorder = colorScheme.outlineVariant.withValues(
-      alpha: isLight ? 0.35 : 0.16,
-    );
+    final unselectedBorder = opacity == null
+        ? colorScheme.outlineVariant.withValues(alpha: isLight ? 0.35 : 0.16)
+        : WallpaperScope.borderSideOf(colorScheme).color;
     final selectedBorder = colorScheme.primary.withValues(
       alpha: isLight ? 0.45 : 0.55,
     );
@@ -383,24 +409,37 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
       ],
     ];
 
-    Widget wrap(List<Widget> trailing) => Row(
-      key: _wrapKey,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Wrap(
-            spacing: 7,
-            runSpacing: 8,
-            children: [
-              for (var index = 0; index < count; index++)
-                chip(index, keyed: _expanded),
-            ],
-          ),
-        ),
-        ...trailing,
-      ],
+    final scrollBehavior = ScrollConfiguration.of(context).copyWith(
+      dragDevices: {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      },
+      scrollbars: false,
     );
     final measure = widget.onExtraHeight != null;
+    Widget wrap(List<Widget> trailing) {
+      final chips = Wrap(
+        spacing: 7,
+        runSpacing: 8,
+        children: [
+          for (var index = 0; index < count; index++)
+            chip(index, keyed: _expanded),
+        ],
+      );
+      return Row(
+        key: _wrapKey,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: measure ? chips : _buildWrapScroll(scrollBehavior, chips),
+          ),
+          ...trailing,
+        ],
+      );
+    }
+
     if (measure) WidgetsBinding.instance.addPostFrameCallback(_measure);
 
     if (_expanded) return _animated(wrap(more));
@@ -415,19 +454,15 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
               child: NotificationListener<ScrollMetricsNotification>(
                 onNotification: _onScrollMetrics,
                 child: ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context).copyWith(
-                    dragDevices: {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                      PointerDeviceKind.stylus,
-                    },
-                    scrollbars: false,
-                  ),
+                  behavior: scrollBehavior,
                   child: AnimatedBuilder(
                     animation: _scrollController,
-                    builder: (_, child) => _buildEdgeFade(child!),
+                    builder: (_, child) => Opacity(
+                      opacity: _ready ? 1 : 0,
+                      child: _buildEdgeFade(_scrollController, child!),
+                    ),
                     child: SingleChildScrollView(
+                      key: _scrollKey,
                       controller: _scrollController,
                       scrollDirection: Axis.horizontal,
                       child: Row(
@@ -459,6 +494,32 @@ class _GroupTabBarState extends ConsumerState<GroupTabBar> {
           ),
           bar,
         ],
+      ),
+    );
+  }
+
+  Widget _buildWrapScroll(ScrollBehavior behavior, Widget child) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.4,
+      ),
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: (_) {
+          setState(() {});
+          return false;
+        },
+        child: ScrollConfiguration(
+          behavior: behavior,
+          child: AnimatedBuilder(
+            animation: _wrapController,
+            builder: (_, child) => _buildEdgeFade(_wrapController, child!),
+            child: SingleChildScrollView(
+              key: _wrapScrollKey,
+              controller: _wrapController,
+              child: child,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -514,7 +575,7 @@ class _GroupTabChipState extends State<_GroupTabChip>
     reverseDuration: const Duration(milliseconds: 110),
     value: widget.selectedIndex.value == widget.index ? 1.0 : 0.0,
   );
-  late final Animation<double> _animation = CurvedAnimation(
+  late final CurvedAnimation _animation = CurvedAnimation(
     parent: _controller,
     curve: Curves.easeOutCubic,
     reverseCurve: Curves.easeOutQuad,
@@ -542,6 +603,7 @@ class _GroupTabChipState extends State<_GroupTabChip>
   @override
   void dispose() {
     widget.selectedIndex.removeListener(_onSelectedChanged);
+    _animation.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -561,61 +623,70 @@ class _GroupTabChipState extends State<_GroupTabChip>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: () {
-        if (_pressed) setState(() => _pressed = false);
-        widget.onTap();
-      },
-      child: AnimatedScale(
-        scale: _pressed ? 0.95 : 1.0,
-        duration: const Duration(milliseconds: 90),
-        curve: Curves.easeOutCubic,
-        child: AnimatedBuilder(
-          animation: _animation,
-          builder: (_, _) {
-            final t = _animation.value;
-            final bgColor = Color.lerp(
-              widget.unselectedBg,
-              widget.selectedBg,
-              t,
-            )!;
-            final borderColor = Color.lerp(
-              widget.unselectedBorder,
-              widget.selectedBorder,
-              t,
-            )!;
-            final textColor = Color.lerp(
-              widget.unselectedText,
-              widget.selectedText,
-              t,
-            )!;
-            return Container(
-              constraints: const BoxConstraints(
-                minWidth: 64,
-                minHeight: GroupTabBar.height,
-                maxHeight: GroupTabBar.height,
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: ShapeDecoration(
-                color: bgColor,
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(GroupTabBar.height / 2),
-                  side: BorderSide(color: borderColor, width: 1.0 + 0.15 * t),
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.selectedIndex,
+      builder: (_, value, child) => Semantics(
+        container: true,
+        button: true,
+        selected: value == widget.index,
+        child: child,
+      ),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTap: () {
+          if (_pressed) setState(() => _pressed = false);
+          widget.onTap();
+        },
+        child: AnimatedScale(
+          scale: _pressed ? 0.95 : 1.0,
+          duration: const Duration(milliseconds: 90),
+          curve: Curves.easeOutCubic,
+          child: AnimatedBuilder(
+            animation: _animation,
+            builder: (_, _) {
+              final t = _animation.value;
+              final bgColor = Color.lerp(
+                widget.unselectedBg,
+                widget.selectedBg,
+                t,
+              )!;
+              final borderColor = Color.lerp(
+                widget.unselectedBorder,
+                widget.selectedBorder,
+                t,
+              )!;
+              final textColor = Color.lerp(
+                widget.unselectedText,
+                widget.selectedText,
+                t,
+              )!;
+              return Container(
+                constraints: const BoxConstraints(
+                  minWidth: 64,
+                  minHeight: GroupTabBar.height,
+                  maxHeight: GroupTabBar.height,
                 ),
-              ),
-              child: Center(
-                widthFactor: 1,
-                child: EmojiText(
-                  widget.label,
-                  maxLines: 1,
-                  style: widget.style?.copyWith(color: textColor),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: ShapeDecoration(
+                  color: bgColor,
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(GroupTabBar.height / 2),
+                    side: BorderSide(color: borderColor, width: 1.0 + 0.15 * t),
+                  ),
                 ),
-              ),
-            );
-          },
+                child: Center(
+                  widthFactor: 1,
+                  child: EmojiText(
+                    widget.label,
+                    maxLines: 1,
+                    style: widget.style?.copyWith(color: textColor),
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ),
     );

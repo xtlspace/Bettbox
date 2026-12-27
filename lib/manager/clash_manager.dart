@@ -27,6 +27,7 @@ class _ClashContainerState extends ConsumerState<ClashManager>
   static const _flushDuration = Duration(milliseconds: 300);
   static const _errorInterval = Duration(seconds: 10);
   final Map<String, DateTime> _errorNotified = {};
+  bool _pendingDelaySort = false;
 
   @override
   Widget build(BuildContext context) {
@@ -34,15 +35,20 @@ class _ClashContainerState extends ConsumerState<ClashManager>
   }
 
   void _syncForeground() {
-    clashCore.setForeground(!globalState.backgroundMode.value);
+    final foreground = globalState.appController.shouldCorePushForeground;
+    clashCore.setForeground(foreground);
+    if (foreground && _pendingDelaySort) {
+      _pendingDelaySort = false;
+      _refreshDelaySort();
+    }
   }
 
   @override
   void initState() {
     super.initState();
     clashMessage.addListener(this);
+    globalState.backgroundMode.addListener(_syncForeground);
     if (system.isAndroid) {
-      globalState.backgroundMode.addListener(_syncForeground);
       unawaited(clashCore.preload().then((_) => _syncForeground()));
     }
     ref.listenManual(needSetupProvider, (prev, next) {
@@ -54,7 +60,10 @@ class _ClashContainerState extends ConsumerState<ClashManager>
                 ProfileSwitchMode.fullRestart;
         unawaited(
           globalState.appController
-              .handleChangeProfile(hardRestart: fullRestart)
+              .handleChangeProfile(
+                hardRestart: fullRestart,
+                previousProfileId: prev?.a != next.a ? prev?.a : null,
+              )
               .catchError((Object _) {}),
         );
       }
@@ -68,6 +77,12 @@ class _ClashContainerState extends ConsumerState<ClashManager>
     ref.listenManual(coreStateProvider, (prev, next) async {
       if (prev != next) {
         await clashCore.setState(next);
+        if (prev?.delayHistory == true && !next.delayHistory) {
+          await clashCore.clearDelayHistory();
+        }
+        if (prev != null && prev.smartNetwork != next.smartNetwork) {
+          _refreshDelaySort();
+        }
       }
     });
     ref.listenManual(updateParamsProvider, (prev, next) {
@@ -109,6 +124,10 @@ class _ClashContainerState extends ConsumerState<ClashManager>
     for (final delay in delays) {
       appController.setDelay(delay);
     }
+    if (!appController.shouldCorePushForeground) {
+      _pendingDelaySort = true;
+      return;
+    }
     debouncer.call(
       FunctionTag.delaySort,
       _refreshDelaySort,
@@ -118,8 +137,13 @@ class _ClashContainerState extends ConsumerState<ClashManager>
 
   void _refreshDelaySort() {
     if (!mounted || delayTestCoordinator.isTesting) return;
+    if (!globalState.appController.shouldCorePushForeground) {
+      _pendingDelaySort = true;
+      return;
+    }
     final proxiesStyle = ref.read(proxiesStyleSettingProvider);
     if (proxiesStyle.sortType != ProxiesSortType.delay &&
+        proxiesStyle.sortType != ProxiesSortType.stability &&
         !proxiesStyle.hideTimeoutProxies) {
       return;
     }
@@ -144,11 +168,29 @@ class _ClashContainerState extends ConsumerState<ClashManager>
 
   @override
   void onLog(Log log) {
+    if (globalState.backgroundMode.value) return;
     globalState.appController.addLog(log);
     if (log.logLevel == LogLevel.error) {
       _notifyError(log.payload);
     }
     super.onLog(log);
+  }
+
+  @override
+  void onTunForwarding(String interfaceName) {
+    final command =
+        'Set-NetIPInterface -InterfaceAlias "$interfaceName" -AddressFamily IPv4 -Forwarding Disabled';
+    unawaited(
+      globalState.showMessage(
+        message: TextSpan(
+          text:
+              '${appLocalizations.tunForwardingConflict(interfaceName)}\n$command',
+        ),
+        cancelable: false,
+        copyText: command,
+      ),
+    );
+    super.onTunForwarding(interfaceName);
   }
 
   @override

@@ -107,6 +107,16 @@ class _HomePageState extends State<HomePage> {
                     );
                   },
                 );
+          final tab =
+              wallpaperTabs[navigationItems
+                  .elementAtOrNull(currentIndex)
+                  ?.label];
+          final isTabShown = ref.watch(
+            themeSettingProvider.select(
+              (state) =>
+                  tab == null || !state.wallpaper.hiddenPages.contains(tab),
+            ),
+          );
           if (child == null) {
             return const SizedBox();
           }
@@ -153,16 +163,26 @@ class _HomePageState extends State<HomePage> {
               context: context,
               child: bottomNavigationBar,
             );
-            bodyWidget = Stack(
-              children: [
-                Positioned.fill(child: RepaintBoundary(child: pageContent)),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: RepaintBoundary(child: navBar),
-                ),
-              ],
+            bodyWidget = WallpaperBackdrop(
+              child: Stack(
+                children: [
+                  Positioned.fill(child: RepaintBoundary(child: pageContent)),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      child: RepaintBoundary(
+                        child: WallpaperGate(
+                          isEnabled: isTabShown,
+                          child: navBar,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             );
           }
           return Material(
@@ -282,55 +302,61 @@ class _HomePageState extends State<HomePage> {
                         }
                         globalState.appController.toPage(item.label);
                       },
-                      child: Container(
-                        constraints: const BoxConstraints(minWidth: 120),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 36,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? context.colorScheme.primary.withValues(
-                                  alpha:
-                                      context.colorScheme.brightness ==
-                                          Brightness.light
-                                      ? 0.20
-                                      : 0.26,
-                                )
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
-                          border: isFocused
-                              ? Border.all(
-                                  color: context.colorScheme.primary,
-                                  width: 2,
-                                )
-                              : Border.all(color: Colors.transparent, width: 2),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconTheme(
-                              data: IconThemeData(
-                                color: isSelected
-                                    ? context.colorScheme.primary
-                                    : context.colorScheme.onSurfaceVariant,
-                                size: 24,
+                      child: Semantics(
+                        selected: isSelected,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 120),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 36,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? context.colorScheme.primary.withValues(
+                                    alpha:
+                                        context.colorScheme.brightness ==
+                                            Brightness.light
+                                        ? 0.20
+                                        : 0.26,
+                                  )
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                            border: isFocused
+                                ? Border.all(
+                                    color: context.colorScheme.primary,
+                                    width: 2,
+                                  )
+                                : Border.all(
+                                    color: Colors.transparent,
+                                    width: 2,
+                                  ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconTheme(
+                                data: IconThemeData(
+                                  color: isSelected
+                                      ? context.colorScheme.primary
+                                      : context.colorScheme.onSurfaceVariant,
+                                  size: 24,
+                                ),
+                                child:
+                                    context.resolveIconWidget(item.icon) ??
+                                    item.icon,
                               ),
-                              child:
-                                  context.resolveIconWidget(item.icon) ??
-                                  item.icon,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              item.label.localizedName,
-                              style: TextStyle(
-                                color: isSelected
-                                    ? context.colorScheme.onSecondaryContainer
-                                    : context.colorScheme.onSurfaceVariant,
-                                fontSize: 12,
+                              const SizedBox(height: 4),
+                              Text(
+                                item.label.localizedName,
+                                style: TextStyle(
+                                  color: isSelected
+                                      ? context.colorScheme.onSecondaryContainer
+                                      : context.colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -378,6 +404,12 @@ class _NavigationPageState extends ConsumerState<_NavigationPage>
     super.dispose();
   }
 
+  Widget _buildView(BuildContext context) {
+    final view = widget.item.builder(context);
+    if (!isWallpaperSupported) return view;
+    return WallpaperPanel(page: wallpaperTabs[widget.item.label], child: view);
+  }
+
   @override
   void didHaveMemoryPressure() {
     final isActive =
@@ -388,7 +420,7 @@ class _NavigationPageState extends ConsumerState<_NavigationPage>
 
   @override
   Widget build(BuildContext context) {
-    final view = _view ??= widget.item.builder(context);
+    final view = _view ??= _buildView(context);
     final isActive = ref.watch(
       navigationStateProvider.select(
         (state) => state.pageLabel == widget.item.label,
@@ -446,13 +478,26 @@ class _HomePageViewState extends ConsumerState<_HomePageView> {
       next,
     ) {
       if (prev == next) return;
+      if (next == PageLabel.dashboard) {
+        final animated =
+            ref.read(isMobileViewProvider) &&
+            ref.read(appSettingProvider).enableNavBarHapticFeedback &&
+            !context.reduceMotion;
+        dashboardRefreshManager.beginDashboardEnter(animated: animated);
+      } else {
+        dashboardRefreshManager.cancelDashboardEnter();
+      }
       final transition = _toPage(next);
-      if (next != PageLabel.dashboard || system.isDesktop) return;
+      final slide = _slide;
+      if (next != PageLabel.dashboard) return;
       transition.whenComplete(() {
         if (!mounted ||
+            slide != _slide ||
             ref.read(currentPageLabelProvider) != PageLabel.dashboard) {
           return;
         }
+        dashboardRefreshManager.markDashboardSettled();
+        if (system.isDesktop) return;
         dashboardRefreshManager.triggerImmediateTick();
         globalState.appController.updateTraffic();
       });

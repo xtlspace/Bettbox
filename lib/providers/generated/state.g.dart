@@ -48,7 +48,7 @@ final class ConfigStateProvider
   }
 }
 
-String _$configStateHash() => r'51588e13e097449bf0b71481e42ce5f0aaf286b9';
+String _$configStateHash() => r'8e35641ccc0affc46210f2c07c9849ee19233217';
 
 @ProviderFor(currentGroupsState)
 final currentGroupsStateProvider = CurrentGroupsStateProvider._();
@@ -138,7 +138,7 @@ final class NavigationItemsStateProvider
 }
 
 String _$navigationItemsStateHash() =>
-    r'8cccbc549ad3fa17ee7a3f3db0d72fbaf8cc439b';
+    r'2d4e96b1a0f7a9996718ae1434ec3815fb6f46d3';
 
 @ProviderFor(currentNavigationItemsState)
 final currentNavigationItemsStateProvider =
@@ -228,7 +228,7 @@ final class CoreStateProvider
   }
 }
 
-String _$coreStateHash() => r'97dec0fcbbc5308c5821deb2d04a3d668615b8bb';
+String _$coreStateHash() => r'7285d9e02a4f218d53cca954e62d145b227fb9b8';
 
 @ProviderFor(updateParams)
 final updateParamsProvider = UpdateParamsProvider._();
@@ -538,7 +538,7 @@ final class NavigationStateProvider
   }
 }
 
-String _$navigationStateHash() => r'72b2bd0c18fce0342a37b21529019c241534b616';
+String _$navigationStateHash() => r'464c9f7e9f911c4b3204173ea7e5101797562e5e';
 
 @ProviderFor(dashboardState)
 final dashboardStateProvider = DashboardStateProvider._();
@@ -580,54 +580,6 @@ final class DashboardStateProvider
 }
 
 String _$dashboardStateHash() => r'83778c83f07a7a1b8ea85417f712f45a4a897cba';
-
-@ProviderFor(proxiesActionsState)
-final proxiesActionsStateProvider = ProxiesActionsStateProvider._();
-
-final class ProxiesActionsStateProvider
-    extends
-        $FunctionalProvider<
-          ProxiesActionsState,
-          ProxiesActionsState,
-          ProxiesActionsState
-        >
-    with $Provider<ProxiesActionsState> {
-  ProxiesActionsStateProvider._()
-    : super(
-        from: null,
-        argument: null,
-        retry: null,
-        name: r'proxiesActionsStateProvider',
-        isAutoDispose: true,
-        dependencies: null,
-        $allTransitiveDependencies: null,
-      );
-
-  @override
-  String debugGetCreateSourceHash() => _$proxiesActionsStateHash();
-
-  @$internal
-  @override
-  $ProviderElement<ProxiesActionsState> $createElement(
-    $ProviderPointer pointer,
-  ) => $ProviderElement(pointer);
-
-  @override
-  ProxiesActionsState create(Ref ref) {
-    return proxiesActionsState(ref);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(ProxiesActionsState value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<ProxiesActionsState>(value),
-    );
-  }
-}
-
-String _$proxiesActionsStateHash() =>
-    r'84f8a94706233ff5d4b8a456291a4e66c1381c62';
 
 @ProviderFor(startButtonSelectorState)
 final startButtonSelectorStateProvider = StartButtonSelectorStateProvider._();
@@ -724,6 +676,166 @@ final class ProfilesSelectorStateProvider
 
 String _$profilesSelectorStateHash() =>
     r'aac2deee6e747eceaf62cb5f279ec99ce9227a5a';
+
+@ProviderFor(delayRankTargets)
+final delayRankTargetsProvider = DelayRankTargetsFamily._();
+
+final class DelayRankTargetsProvider
+    extends
+        $FunctionalProvider<
+          List<DelayRankTarget>,
+          List<DelayRankTarget>,
+          List<DelayRankTarget>
+        >
+    with $Provider<List<DelayRankTarget>> {
+  DelayRankTargetsProvider._({
+    required DelayRankTargetsFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'delayRankTargetsProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$delayRankTargetsHash();
+
+  @override
+  String toString() {
+    return r'delayRankTargetsProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $ProviderElement<List<DelayRankTarget>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  List<DelayRankTarget> create(Ref ref) {
+    final argument = this.argument as String;
+    return delayRankTargets(ref, argument);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<DelayRankTarget> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<DelayRankTarget>>(value),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is DelayRankTargetsProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$delayRankTargetsHash() => r'27d06135392c06a01c0594730b7738cb9bbff58b';
+
+final class DelayRankTargetsFamily extends $Family
+    with $FunctionalFamilyOverride<List<DelayRankTarget>, String> {
+  DelayRankTargetsFamily._()
+    : super(
+        retry: null,
+        name: r'delayRankTargetsProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  DelayRankTargetsProvider call(String groupName) =>
+      DelayRankTargetsProvider._(argument: groupName, from: this);
+
+  @override
+  String toString() => r'delayRankTargetsProvider';
+}
+
+@ProviderFor(delayRanking)
+final delayRankingProvider = DelayRankingFamily._();
+
+final class DelayRankingProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<List<DelayRankItem>>,
+          List<DelayRankItem>,
+          FutureOr<List<DelayRankItem>>
+        >
+    with
+        $FutureModifier<List<DelayRankItem>>,
+        $FutureProvider<List<DelayRankItem>> {
+  DelayRankingProvider._({
+    required DelayRankingFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'delayRankingProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$delayRankingHash();
+
+  @override
+  String toString() {
+    return r'delayRankingProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<List<DelayRankItem>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<List<DelayRankItem>> create(Ref ref) {
+    final argument = this.argument as String;
+    return delayRanking(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is DelayRankingProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$delayRankingHash() => r'dbcc5d16de4bec9c043040114250bee8fd394886';
+
+final class DelayRankingFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<List<DelayRankItem>>, String> {
+  DelayRankingFamily._()
+    : super(
+        retry: null,
+        name: r'delayRankingProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  DelayRankingProvider call(String groupName) =>
+      DelayRankingProvider._(argument: groupName, from: this);
+
+  @override
+  String toString() => r'delayRankingProvider';
+}
 
 @ProviderFor(visibleGroupsState)
 final visibleGroupsStateProvider = VisibleGroupsStateProvider._();
@@ -935,7 +1047,7 @@ final class SortedGroupProxiesProvider
 }
 
 String _$sortedGroupProxiesHash() =>
-    r'5e631c8fd12ed454c3b1430d50aa3a706600845a';
+    r'03116c2b005cf17344bf14557b63d29bb102946f';
 
 final class SortedGroupProxiesFamily extends $Family
     with
@@ -1214,94 +1326,6 @@ final class ProxiesTabControllerStateProvider
 String _$proxiesTabControllerStateHash() =>
     r'b80e11e9e3cc78793963d6dd40e6ab32994f007a';
 
-@ProviderFor(proxyGroupSelectorState)
-final proxyGroupSelectorStateProvider = ProxyGroupSelectorStateFamily._();
-
-final class ProxyGroupSelectorStateProvider
-    extends
-        $FunctionalProvider<
-          ProxyGroupSelectorState,
-          ProxyGroupSelectorState,
-          ProxyGroupSelectorState
-        >
-    with $Provider<ProxyGroupSelectorState> {
-  ProxyGroupSelectorStateProvider._({
-    required ProxyGroupSelectorStateFamily super.from,
-    required (String, String) super.argument,
-  }) : super(
-         retry: null,
-         name: r'proxyGroupSelectorStateProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$proxyGroupSelectorStateHash();
-
-  @override
-  String toString() {
-    return r'proxyGroupSelectorStateProvider'
-        ''
-        '$argument';
-  }
-
-  @$internal
-  @override
-  $ProviderElement<ProxyGroupSelectorState> $createElement(
-    $ProviderPointer pointer,
-  ) => $ProviderElement(pointer);
-
-  @override
-  ProxyGroupSelectorState create(Ref ref) {
-    final argument = this.argument as (String, String);
-    return proxyGroupSelectorState(ref, argument.$1, argument.$2);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(ProxyGroupSelectorState value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<ProxyGroupSelectorState>(value),
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is ProxyGroupSelectorStateProvider &&
-        other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$proxyGroupSelectorStateHash() =>
-    r'c2a059873a38907071a2664409bacfe21b7d6c3c';
-
-final class ProxyGroupSelectorStateFamily extends $Family
-    with $FunctionalFamilyOverride<ProxyGroupSelectorState, (String, String)> {
-  ProxyGroupSelectorStateFamily._()
-    : super(
-        retry: null,
-        name: r'proxyGroupSelectorStateProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  ProxyGroupSelectorStateProvider call(String groupName, String query) =>
-      ProxyGroupSelectorStateProvider._(
-        argument: (groupName, query),
-        from: this,
-      );
-
-  @override
-  String toString() => r'proxyGroupSelectorStateProvider';
-}
-
 @ProviderFor(packageListSelectorState)
 final packageListSelectorStateProvider = PackageListSelectorStateProvider._();
 
@@ -1398,103 +1422,6 @@ final class MoreToolsSelectorStateProvider
 String _$moreToolsSelectorStateHash() =>
     r'e9560ecd2bccfe98f3360bf83c70f524d6ec1b12';
 
-@ProviderFor(isCurrentPage)
-final isCurrentPageProvider = IsCurrentPageFamily._();
-
-final class IsCurrentPageProvider extends $FunctionalProvider<bool, bool, bool>
-    with $Provider<bool> {
-  IsCurrentPageProvider._({
-    required IsCurrentPageFamily super.from,
-    required (
-      PageLabel, {
-      bool Function(PageLabel pageLabel, ViewMode viewMode)? handler,
-    })
-    super.argument,
-  }) : super(
-         retry: null,
-         name: r'isCurrentPageProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$isCurrentPageHash();
-
-  @override
-  String toString() {
-    return r'isCurrentPageProvider'
-        ''
-        '$argument';
-  }
-
-  @$internal
-  @override
-  $ProviderElement<bool> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  bool create(Ref ref) {
-    final argument =
-        this.argument
-            as (
-              PageLabel, {
-              bool Function(PageLabel pageLabel, ViewMode viewMode)? handler,
-            });
-    return isCurrentPage(ref, argument.$1, handler: argument.handler);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(bool value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<bool>(value),
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is IsCurrentPageProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$isCurrentPageHash() => r'7c300770aef90da23109d9fcfc3bf26140d8cd08';
-
-final class IsCurrentPageFamily extends $Family
-    with
-        $FunctionalFamilyOverride<
-          bool,
-          (
-            PageLabel, {
-            bool Function(PageLabel pageLabel, ViewMode viewMode)? handler,
-          })
-        > {
-  IsCurrentPageFamily._()
-    : super(
-        retry: null,
-        name: r'isCurrentPageProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  IsCurrentPageProvider call(
-    PageLabel pageLabel, {
-    bool Function(PageLabel pageLabel, ViewMode viewMode)? handler,
-  }) => IsCurrentPageProvider._(
-    argument: (pageLabel, handler: handler),
-    from: this,
-  );
-
-  @override
-  String toString() => r'isCurrentPageProvider';
-}
-
 @ProviderFor(getRealTestUrl)
 final getRealTestUrlProvider = GetRealTestUrlFamily._();
 
@@ -1552,7 +1479,7 @@ final class GetRealTestUrlProvider
   }
 }
 
-String _$getRealTestUrlHash() => r'2e3aeb2fbaf4f62c016a3a8a4f712f75e93a2686';
+String _$getRealTestUrlHash() => r'23605246400010fdc8d799677a88535b716af72f';
 
 final class GetRealTestUrlFamily extends $Family
     with $FunctionalFamilyOverride<String, String?> {
@@ -1695,7 +1622,7 @@ final class SelectedMapProvider
   }
 }
 
-String _$selectedMapHash() => r'0d7a3610d9005e74e1a88595d7e22897dc8240a5';
+String _$selectedMapHash() => r'8470cf079c5812b928339a943d4b4fcb7ba95402';
 
 @ProviderFor(unfoldSet)
 final unfoldSetProvider = UnfoldSetProvider._();
@@ -1736,7 +1663,7 @@ final class UnfoldSetProvider
   }
 }
 
-String _$unfoldSetHash() => r'59a5b417611533069462ddf31eca080ab2f74ac9';
+String _$unfoldSetHash() => r'ee12a2a9b9f4d8114e11406d3592a80cfa6250e7';
 
 @ProviderFor(getHotKeyAction)
 final getHotKeyActionProvider = GetHotKeyActionFamily._();
@@ -2050,6 +1977,53 @@ final class GetProxyNameFamily extends $Family
   String toString() => r'getProxyNameProvider';
 }
 
+@ProviderFor(groupMap)
+final groupMapProvider = GroupMapProvider._();
+
+final class GroupMapProvider
+    extends
+        $FunctionalProvider<
+          Map<String, Group>,
+          Map<String, Group>,
+          Map<String, Group>
+        >
+    with $Provider<Map<String, Group>> {
+  GroupMapProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'groupMapProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$groupMapHash();
+
+  @$internal
+  @override
+  $ProviderElement<Map<String, Group>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  Map<String, Group> create(Ref ref) {
+    return groupMap(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Map<String, Group> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Map<String, Group>>(value),
+    );
+  }
+}
+
+String _$groupMapHash() => r'21dc47a594e4824a5d1044951cf56d38c589df37';
+
 @ProviderFor(getSelectedProxyName)
 final getSelectedProxyNameProvider = GetSelectedProxyNameFamily._();
 
@@ -2108,7 +2082,7 @@ final class GetSelectedProxyNameProvider
 }
 
 String _$getSelectedProxyNameHash() =>
-    r'13aeae1fede234983d262d824a85c7375f9e4e78';
+    r'612e5ff5fed5ac9017410e0591dd860d38626b11';
 
 final class GetSelectedProxyNameFamily extends $Family
     with $FunctionalFamilyOverride<String?, String> {
@@ -2126,83 +2100,6 @@ final class GetSelectedProxyNameFamily extends $Family
 
   @override
   String toString() => r'getSelectedProxyNameProvider';
-}
-
-@ProviderFor(getProxyDesc)
-final getProxyDescProvider = GetProxyDescFamily._();
-
-final class GetProxyDescProvider
-    extends $FunctionalProvider<String, String, String>
-    with $Provider<String> {
-  GetProxyDescProvider._({
-    required GetProxyDescFamily super.from,
-    required Proxy super.argument,
-  }) : super(
-         retry: null,
-         name: r'getProxyDescProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$getProxyDescHash();
-
-  @override
-  String toString() {
-    return r'getProxyDescProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $ProviderElement<String> $createElement($ProviderPointer pointer) =>
-      $ProviderElement(pointer);
-
-  @override
-  String create(Ref ref) {
-    final argument = this.argument as Proxy;
-    return getProxyDesc(ref, argument);
-  }
-
-  /// {@macro riverpod.override_with_value}
-  Override overrideWithValue(String value) {
-    return $ProviderOverride(
-      origin: this,
-      providerOverride: $SyncValueProvider<String>(value),
-    );
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is GetProxyDescProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$getProxyDescHash() => r'c173fe2393d9c4f5d5d17480e69f9126bb76a17d';
-
-final class GetProxyDescFamily extends $Family
-    with $FunctionalFamilyOverride<String, Proxy> {
-  GetProxyDescFamily._()
-    : super(
-        retry: null,
-        name: r'getProxyDescProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  GetProxyDescProvider call(Proxy proxy) =>
-      GetProxyDescProvider._(argument: proxy, from: this);
-
-  @override
-  String toString() => r'getProxyDescProvider';
 }
 
 @ProviderFor(ProfileOverrideState)
@@ -2667,29 +2564,32 @@ final class NeedSetupProvider
           ({
             String? a,
             String? b,
-            String? c,
-            bool d,
+            bool c,
+            String d,
             String e,
             String f,
             String g,
+            bool h,
           }),
           ({
             String? a,
             String? b,
-            String? c,
-            bool d,
+            bool c,
+            String d,
             String e,
             String f,
             String g,
+            bool h,
           }),
           ({
             String? a,
             String? b,
-            String? c,
-            bool d,
+            bool c,
+            String d,
             String e,
             String f,
             String g,
+            bool h,
           })
         >
     with
@@ -2697,11 +2597,12 @@ final class NeedSetupProvider
           ({
             String? a,
             String? b,
-            String? c,
-            bool d,
+            bool c,
+            String d,
             String e,
             String f,
             String g,
+            bool h,
           })
         > {
   NeedSetupProvider._()
@@ -2721,19 +2622,46 @@ final class NeedSetupProvider
   @$internal
   @override
   $ProviderElement<
-    ({String? a, String? b, String? c, bool d, String e, String f, String g})
+    ({
+      String? a,
+      String? b,
+      bool c,
+      String d,
+      String e,
+      String f,
+      String g,
+      bool h,
+    })
   >
   $createElement($ProviderPointer pointer) => $ProviderElement(pointer);
 
   @override
-  ({String? a, String? b, String? c, bool d, String e, String f, String g})
+  ({
+    String? a,
+    String? b,
+    bool c,
+    String d,
+    String e,
+    String f,
+    String g,
+    bool h,
+  })
   create(Ref ref) {
     return needSetup(ref);
   }
 
   /// {@macro riverpod.override_with_value}
   Override overrideWithValue(
-    ({String? a, String? b, String? c, bool d, String e, String f, String g})
+    ({
+      String? a,
+      String? b,
+      bool c,
+      String d,
+      String e,
+      String f,
+      String g,
+      bool h,
+    })
     value,
   ) {
     return $ProviderOverride(
@@ -2743,18 +2671,19 @@ final class NeedSetupProvider
             ({
               String? a,
               String? b,
-              String? c,
-              bool d,
+              bool c,
+              String d,
               String e,
               String f,
               String g,
+              bool h,
             })
           >(value),
     );
   }
 }
 
-String _$needSetupHash() => r'9e1c34e3837b27e26404e1e818b036bd510447d0';
+String _$needSetupHash() => r'86ce08ad0af7d26fd6d24659c14fbcf3cd82e1b7';
 
 @ProviderFor(currentBrightness)
 final currentBrightnessProvider = CurrentBrightnessProvider._();
@@ -2978,3 +2907,72 @@ final class HomeWidgetSnapshotProvider
 
 String _$homeWidgetSnapshotHash() =>
     r'd88d6f0a3f36366a4c63fd52acdb09331ccf1aa8';
+
+@ProviderFor(profileProxyCount)
+final profileProxyCountProvider = ProfileProxyCountFamily._();
+
+final class ProfileProxyCountProvider
+    extends $FunctionalProvider<AsyncValue<int>, int, FutureOr<int>>
+    with $FutureModifier<int>, $FutureProvider<int> {
+  ProfileProxyCountProvider._({
+    required ProfileProxyCountFamily super.from,
+    required (String, DateTime?) super.argument,
+  }) : super(
+         retry: null,
+         name: r'profileProxyCountProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$profileProxyCountHash();
+
+  @override
+  String toString() {
+    return r'profileProxyCountProvider'
+        ''
+        '$argument';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<int> $createElement($ProviderPointer pointer) =>
+      $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<int> create(Ref ref) {
+    final argument = this.argument as (String, DateTime?);
+    return profileProxyCount(ref, argument.$1, argument.$2);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is ProfileProxyCountProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$profileProxyCountHash() => r'faca5e4b24a530c6cd1a746f850181487218b06c';
+
+final class ProfileProxyCountFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<int>, (String, DateTime?)> {
+  ProfileProxyCountFamily._()
+    : super(
+        retry: null,
+        name: r'profileProxyCountProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  ProfileProxyCountProvider call(String profileId, DateTime? updatedAt) =>
+      ProfileProxyCountProvider._(argument: (profileId, updatedAt), from: this);
+
+  @override
+  String toString() => r'profileProxyCountProvider';
+}

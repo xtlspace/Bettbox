@@ -1,10 +1,12 @@
 # Miscellaneous
 *.md
 !/README.md
-!/README_en.md
 !/SIGNING-POLICY.md
 !.github/release_template.md
 !.github/release_template_pre.md
+# Only the Chinese README is kept; ignore translated READMEs from upstream
+README_en.md
+readme/
 *.class
 *.log
 *.pyc
@@ -82,6 +84,5 @@ app.*.map.json
 /assets/data/GeoSite.dat
 /assets/data/geoip.metadb
 /assets/data/ASN.mmdb
-/assets/data/zash.zip
 /assets/data/BundleMRS.7z
 /test/private/

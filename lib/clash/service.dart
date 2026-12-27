@@ -22,6 +22,7 @@ class ClashService extends ClashHandlerInterface {
 
   bool isStarting = false;
   bool _isDestroying = false;
+  bool _isShuttingDownCore = false;
   bool _coreLost = false;
   Socket? _socket;
   DateTime? _lastAutoRestartAt;
@@ -165,6 +166,14 @@ class ClashService extends ClashHandlerInterface {
   }
 
   Future<void> _doRestart() async {
+    if (!_isDestroying && !_coreLost && socketCompleter.isCompleted) {
+      _isShuttingDownCore = true;
+      try {
+        await super.shutdown().catchError((_) => false);
+      } finally {
+        _isShuttingDownCore = false;
+      }
+    }
     isStarting = true;
     _isDestroying = false;
     _coreLost = false;
@@ -334,15 +343,19 @@ class ClashService extends ClashHandlerInterface {
   @override
   destroy() async {
     _isDestroying = true;
-    final server = await serverCompleter.future;
-    await server.close();
+    if (serverCompleter.isCompleted) {
+      final server = await serverCompleter.future;
+      await server.close();
+    }
     await _deleteSocketFile();
     return true;
   }
 
   @override
   Future<Socket> sendMessage(String message) async {
-    if (_isDestroying || globalState.isExiting || _coreLost) {
+    if (_isDestroying ||
+        _coreLost ||
+        (globalState.isExiting && !_isShuttingDownCore)) {
       throw const CoreDisconnectedException();
     }
     final socket = await socketCompleter.future.timeout(
@@ -383,8 +396,11 @@ class ClashService extends ClashHandlerInterface {
     if (socketCompleter.isCompleted) {
       final lastSocket = await socketCompleter.future;
       _socket = null;
-      await lastSocket.close();
       socketCompleter = Completer();
+      try {
+        await lastSocket.close().timeout(const Duration(seconds: 1));
+      } catch (_) {}
+      lastSocket.destroy();
     }
   }
 
@@ -421,6 +437,19 @@ class ClashService extends ClashHandlerInterface {
 
   @override
   shutdown() async {
+    if (!_isDestroying && !_coreLost && socketCompleter.isCompleted) {
+      _isShuttingDownCore = true;
+      try {
+        await invoke<bool>(
+          method: ActionMethod.shutdown,
+          timeout: const Duration(seconds: 5),
+        );
+      } catch (e) {
+        commonPrint.warn('Core shutdown failed: $e', module: 'IPC');
+      } finally {
+        _isShuttingDownCore = false;
+      }
+    }
     _isDestroying = true;
     if (_usesHelper) {
       await helperClient.stopCore();
@@ -429,22 +458,6 @@ class ClashService extends ClashHandlerInterface {
     process?.kill();
     process = null;
     return true;
-  }
-
-  Future<bool> checkCoreHealth({
-    Duration timeout = const Duration(seconds: 2),
-  }) async {
-    if (_isDestroying || globalState.isExiting || isStarting) return false;
-    if (!socketCompleter.isCompleted) return false;
-    try {
-      final result = await invoke<bool>(
-        method: ActionMethod.getIsInit,
-        timeout: timeout,
-      );
-      return result == true;
-    } catch (_) {
-      return false;
-    }
   }
 
   @override

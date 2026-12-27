@@ -149,6 +149,12 @@ void showEditNode(BuildContext context, [ProxyNode? node]) {
       return AdaptiveSheetScaffold(
         type: type,
         actions: [
+          if (node != null)
+            IconButton(
+              icon: const AppIcon(Icons.delete_outline),
+              tooltip: appLocalizations.delete,
+              onPressed: () => editKey.currentState?.handleDelete(),
+            ),
           ValueListenableBuilder(
             valueListenable: ready,
             builder: (_, value, _) => IconButton(
@@ -469,19 +475,43 @@ class _NodeTag extends StatelessWidget {
   }
 }
 
+List<ProxyNode> filterNodes(List<ProxyNode> nodes, String query) {
+  final keyword = query.toLowerCase();
+  if (keyword.isEmpty) return nodes;
+  return [
+    for (final node in nodes)
+      if (node.name.toLowerCase().contains(keyword)) node,
+  ];
+}
+
 class NodeItem extends ConsumerWidget {
   final ProxyNode node;
+  final bool? selected;
+  final VoidCallback? onSelect;
+  final VoidCallback? onLongPress;
 
-  const NodeItem({super.key, required this.node});
+  const NodeItem({
+    super.key,
+    required this.node,
+    this.selected,
+    this.onSelect,
+    this.onLongPress,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (profileId, managed) = ref.watch(
+    final (profileId, managed, bundle) = ref.watch(
       currentProfileProvider.select(
-        (profile) => (profile?.id, profile?.isManaged ?? true),
+        (profile) =>
+            (profile?.id, profile?.isManaged ?? true, profile?.bundle != null),
       ),
     );
-    final binding = node.bindingOf(profileId ?? '', managed: managed);
+    final scripted = !bundle && ref.watch(currentProfileScriptProvider) != null;
+    final binding = node.bindingOf(
+      profileId ?? '',
+      managed: managed,
+      scripted: scripted,
+    );
     final front = node.isLanding ? binding?.front : null;
     final missing =
         front != null &&
@@ -506,8 +536,13 @@ class NodeItem extends ConsumerWidget {
       final front? => '${appLocalizations.frontProxy}: $front',
       _ => null,
     };
+    final selected = this.selected;
     return CommonCard(
-      onPressed: () => showEditNode(context, node),
+      isSelected: selected,
+      onPressed: selected == null
+          ? () => showEditNode(context, node)
+          : onSelect,
+      onLongPress: selected == null ? onLongPress : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
         child: Row(
@@ -557,16 +592,27 @@ class NodeItem extends ConsumerWidget {
                 ],
               ),
             ),
-            Switch(
-              value: node.enable && node.isSupported,
-              onChanged: node.isSupported
-                  ? (value) {
-                      ref
-                          .read(nodesProvider.notifier)
-                          .setNode(node.copyWith(enable: value));
-                    }
-                  : null,
-            ),
+            if (selected != null)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ExcludeSemantics(
+                  child: Checkbox(
+                    value: selected,
+                    onChanged: (_) => onSelect?.call(),
+                  ),
+                ),
+              )
+            else
+              Switch(
+                value: node.enable && node.isSupported,
+                onChanged: node.isSupported
+                    ? (value) {
+                        ref
+                            .read(nodesProvider.notifier)
+                            .setNode(node.copyWith(enable: value));
+                      }
+                    : null,
+              ),
           ],
         ),
       ),
@@ -574,11 +620,35 @@ class NodeItem extends ConsumerWidget {
   }
 }
 
-class NodesBody extends ConsumerWidget {
-  const NodesBody({super.key});
+class NodesBody extends ConsumerStatefulWidget {
+  final String query;
+  final Set<String>? selected;
+  final ValueChanged<String>? onSelect;
+  final ValueChanged<String>? onLongPress;
+
+  const NodesBody({
+    super.key,
+    this.query = '',
+    this.selected,
+    this.onSelect,
+    this.onLongPress,
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NodesBody> createState() => _NodesBodyState();
+}
+
+class _NodesBodyState extends ConsumerState<NodesBody> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final nodes = ref.watch(nodesProvider);
     final isMobileView = ref.watch(isMobileViewProvider);
     if (nodes.isEmpty) {
@@ -587,26 +657,47 @@ class NodesBody extends ConsumerWidget {
         icon: Icons.device_hub,
       );
     }
+    final visible = filterNodes(nodes, widget.query);
+    final selected = widget.selected;
+    if (visible.isEmpty) {
+      return NullStatus(label: appLocalizations.noData, icon: Icons.search);
+    }
     return ScrollEdgeRise(
-      builder: (context, rise) => Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ListView.separated(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 16 + rise,
-              bottom:
-                  88 +
-                  (isMobileView
-                      ? getFloatingBottomBarReserveHeight(context)
-                      : 0),
+      builder: (context, rise) => CommonScrollBar(
+        controller: _controller,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
+              child: ListView.separated(
+                controller: _controller,
+                padding: EdgeInsets.only(
+                  left: 16,
+                  right: 16,
+                  top: 16 + rise,
+                  bottom:
+                      88 +
+                      (isMobileView
+                          ? getFloatingBottomBarReserveHeight(context)
+                          : 0),
+                ),
+                itemCount: visible.length,
+                itemBuilder: (_, index) {
+                  final node = visible[index];
+                  return NodeItem(
+                    key: ValueKey(node.id),
+                    node: node,
+                    selected: selected?.contains(node.id),
+                    onSelect: () => widget.onSelect?.call(node.id),
+                    onLongPress: () => widget.onLongPress?.call(node.id),
+                  );
+                },
+                separatorBuilder: (_, _) => const SizedBox(height: 14),
+              ),
             ),
-            itemCount: nodes.length,
-            itemBuilder: (_, index) =>
-                NodeItem(key: ValueKey(nodes[index].id), node: nodes[index]),
-            separatorBuilder: (_, _) => const SizedBox(height: 14),
           ),
         ),
       ),

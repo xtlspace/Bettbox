@@ -183,6 +183,32 @@ class AppDAVSetting extends _$AppDAVSetting with AutoDisposeNotifierMixin {
 }
 
 @riverpod
+class OverrideDns extends _$OverrideDns with AutoDisposeNotifierMixin {
+  @override
+  bool build() {
+    return globalState.config.overrideDns;
+  }
+
+  @override
+  onUpdate(value) {
+    globalState.config = globalState.config.copyWith(overrideDns: value);
+  }
+}
+
+@riverpod
+class NodeDns extends _$NodeDns with AutoDisposeNotifierMixin {
+  @override
+  bool build() {
+    return globalState.config.nodeDns;
+  }
+
+  @override
+  onUpdate(value) {
+    globalState.config = globalState.config.copyWith(nodeDns: value);
+  }
+}
+
+@riverpod
 class OverrideNtp extends _$OverrideNtp with AutoDisposeNotifierMixin {
   @override
   bool build() {
@@ -406,10 +432,12 @@ class Nodes extends _$Nodes with AutoDisposeNotifierMixin {
     ];
   }
 
-  void remove(String id) {
+  void remove(String id) => removeAll({id});
+
+  void removeAll(Set<String> ids) {
     state = [
       for (final item in state)
-        if (item.id != id) item,
+        if (!ids.contains(item.id)) item,
     ];
   }
 }
@@ -447,5 +475,31 @@ class HealthCheckTimeout extends _$HealthCheckTimeout
 
   void updateState(int Function(int state) builder) {
     state = builder(state);
+  }
+}
+
+@riverpod
+class TestInterval extends _$TestInterval with AutoDisposeNotifierMixin {
+  @override
+  int? build() {
+    return globalState.config.testInterval;
+  }
+
+  @override
+  onUpdate(value) {
+    globalState.config = globalState.config.copyWith(testInterval: value);
+  }
+}
+
+@riverpod
+class TestTolerance extends _$TestTolerance with AutoDisposeNotifierMixin {
+  @override
+  int? build() {
+    return globalState.config.testTolerance;
+  }
+
+  @override
+  onUpdate(value) {
+    globalState.config = globalState.config.copyWith(testTolerance: value);
   }
 }

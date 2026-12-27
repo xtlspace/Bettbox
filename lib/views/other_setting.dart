@@ -1,7 +1,6 @@
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/common/network_matcher.dart';
 import 'package:bett_box/enum/enum.dart';
-import 'package:bett_box/models/models.dart';
 import 'package:bett_box/plugins/app.dart';
 import 'package:bett_box/plugins/service.dart';
 import 'package:bett_box/providers/providers.dart';
@@ -194,64 +193,44 @@ class QuickResponseItem extends ConsumerWidget {
 class NetworkFixItem extends ConsumerWidget {
   const NetworkFixItem({super.key});
 
-  Future<void> _applyNetworkFix(bool enable) async {
-    try {
-      const regPath =
-          r'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\NlaSvc\Parameters\Internet';
-
-      if (enable) {
-        final commands = [
-          'reg add "$regPath" /v ActiveDnsProbeContent /t REG_SZ /d "131.107.255.255" /f',
-          'reg add "$regPath" /v ActiveDnsProbeContentV6 /t REG_SZ /d "fd3e:4f5a:5b81::1" /f',
-          'reg add "$regPath" /v ActiveDnsProbeHost /t REG_SZ /d "dns.msftncsi.com" /f',
-          'reg add "$regPath" /v ActiveDnsProbeHostV6 /t REG_SZ /d "dns.msftncsi.com" /f',
-          'reg add "$regPath" /v ActiveWebProbeContent /t REG_SZ /d "" /f',
-          'reg add "$regPath" /v ActiveWebProbeContentV6 /t REG_SZ /d "" /f',
-          'reg add "$regPath" /v ActiveWebProbeHost /t REG_SZ /d "dns.alidns.com" /f',
-          'reg add "$regPath" /v ActiveWebProbeHostV6 /t REG_SZ /d "dns.alidns.com" /f',
-          'reg add "$regPath" /v ActiveWebProbePath /t REG_SZ /d "dns-query" /f',
-          'reg add "$regPath" /v ActiveWebProbePathV6 /t REG_SZ /d "dns-query" /f',
-          'reg add "$regPath" /v CaptivePortalTimer /t REG_DWORD /d 0x00000000 /f',
-          'reg add "$regPath" /v CaptivePortalTimerBackOffIncrementsInSeconds /t REG_DWORD /d 0x00000001 /f',
-          'reg add "$regPath" /v CaptivePortalTimerMaxInSeconds /t REG_DWORD /d 0x0000001e /f',
-          'reg add "$regPath" /v EnableActiveProbing /t REG_DWORD /d 0x00000001 /f',
-          'reg add "$regPath" /v PassivePollPeriod /t REG_DWORD /d 0x0000000f /f',
-          'reg add "$regPath" /v StaleThreshold /t REG_DWORD /d 0x0000001e /f',
-          'reg add "$regPath" /v WebTimeout /t REG_DWORD /d 0x00000023 /f',
-        ];
-
-        for (final cmd in commands) {
-          windows?.runas(cmd, '', showWindow: false);
-        }
-      } else {
-        final commands = [
-          'reg add "$regPath" /v ActiveDnsProbeContent /t REG_SZ /d "131.107.255.255" /f',
-          'reg add "$regPath" /v ActiveDnsProbeContentV6 /t REG_SZ /d "fd3e:4f5a:5b81::1" /f',
-          'reg add "$regPath" /v ActiveDnsProbeHost /t REG_SZ /d "dns.msftncsi.com" /f',
-          'reg add "$regPath" /v ActiveDnsProbeHostV6 /t REG_SZ /d "dns.msftncsi.com" /f',
-          'reg add "$regPath" /v ActiveWebProbeContent /t REG_SZ /d "Microsoft NCSI" /f',
-          'reg add "$regPath" /v ActiveWebProbeContentV6 /t REG_SZ /d "Microsoft NCSI" /f',
-          'reg add "$regPath" /v ActiveWebProbeHost /t REG_SZ /d "www.msftncsi.com" /f',
-          'reg add "$regPath" /v ActiveWebProbeHostV6 /t REG_SZ /d "ipv6.msftncsi.com" /f',
-          'reg add "$regPath" /v ActiveWebProbePath /t REG_SZ /d "ncsi.txt" /f',
-          'reg add "$regPath" /v ActiveWebProbePathV6 /t REG_SZ /d "ncsi.txt" /f',
-          'reg add "$regPath" /v CaptivePortalTimer /t REG_DWORD /d 0x00000000 /f',
-          'reg add "$regPath" /v CaptivePortalTimerBackOffIncrementsInSeconds /t REG_DWORD /d 0x00000001 /f',
-          'reg add "$regPath" /v CaptivePortalTimerMaxInSeconds /t REG_DWORD /d 0x0000001e /f',
-          'reg add "$regPath" /v EnableActiveProbing /t REG_DWORD /d 0x00000001 /f',
-          'reg add "$regPath" /v PassivePollPeriod /t REG_DWORD /d 0x0000000f /f',
-          'reg add "$regPath" /v StaleThreshold /t REG_DWORD /d 0x0000001e /f',
-          'reg add "$regPath" /v WebTimeout /t REG_DWORD /d 0x00000023 /f',
-        ];
-
-        for (final cmd in commands) {
-          windows?.runas(cmd, '', showWindow: false);
-        }
-      }
-    } catch (e) {
-      commonPrint.warn('Network fix failed: $e', module: 'System');
-      rethrow;
-    }
+  bool _applyNetworkFix(bool enable) {
+    const regPath =
+        r'HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\NlaSvc\Parameters\Internet';
+    final (content, host, hostV6, path) = enable
+        ? ('""', 'dns.alidns.com', 'dns.alidns.com', 'dns-query')
+        : (
+            '"Microsoft NCSI"',
+            'www.msftncsi.com',
+            'ipv6.msftncsi.com',
+            'ncsi.txt',
+          );
+    final values = [
+      ('ActiveDnsProbeContent', 'REG_SZ', '"131.107.255.255"'),
+      ('ActiveDnsProbeContentV6', 'REG_SZ', '"fd3e:4f5a:5b81::1"'),
+      ('ActiveDnsProbeHost', 'REG_SZ', '"dns.msftncsi.com"'),
+      ('ActiveDnsProbeHostV6', 'REG_SZ', '"dns.msftncsi.com"'),
+      ('ActiveWebProbeContent', 'REG_SZ', content),
+      ('ActiveWebProbeContentV6', 'REG_SZ', content),
+      ('ActiveWebProbeHost', 'REG_SZ', '"$host"'),
+      ('ActiveWebProbeHostV6', 'REG_SZ', '"$hostV6"'),
+      ('ActiveWebProbePath', 'REG_SZ', '"$path"'),
+      ('ActiveWebProbePathV6', 'REG_SZ', '"$path"'),
+      ('CaptivePortalTimer', 'REG_DWORD', '0x00000000'),
+      (
+        'CaptivePortalTimerBackOffIncrementsInSeconds',
+        'REG_DWORD',
+        '0x00000001',
+      ),
+      ('CaptivePortalTimerMaxInSeconds', 'REG_DWORD', '0x0000001e'),
+      ('EnableActiveProbing', 'REG_DWORD', '0x00000001'),
+      ('PassivePollPeriod', 'REG_DWORD', '0x0000000f'),
+      ('StaleThreshold', 'REG_DWORD', '0x0000001e'),
+      ('WebTimeout', 'REG_DWORD', '0x00000023'),
+    ];
+    final command = values
+        .map((v) => 'reg add "$regPath" /v ${v.$1} /t ${v.$2} /d ${v.$3} /f')
+        .join(' && ');
+    return windows?.runas('cmd.exe', '/c $command') ?? false;
   }
 
   @override
@@ -264,18 +243,11 @@ class NetworkFixItem extends ConsumerWidget {
       subtitle: Text(appLocalizations.networkFixDesc),
       delegate: SwitchDelegate(
         value: networkFix,
-        onChanged: (bool value) async {
-          try {
-            await _applyNetworkFix(value);
-
-            ref
-                .read(vpnSettingProvider.notifier)
-                .updateState((state) => state.copyWith(networkFix: value));
-          } catch (e) {
-            if (context.mounted) {
-              context.showSnackBar('Network fix failed: $e');
-            }
-          }
+        onChanged: (bool value) {
+          if (!_applyNetworkFix(value)) return;
+          ref
+              .read(vpnSettingProvider.notifier)
+              .updateState((state) => state.copyWith(networkFix: value));
         },
       ),
     );
@@ -304,17 +276,9 @@ class HighPriorityItem extends ConsumerWidget {
               );
 
           if (system.isWindows) {
-            try {
-              await globalState.appController.setProcessPriority(value);
-            } catch (e) {
-              commonPrint.warn(
-                'Set process priority failed: $e',
-                module: 'System',
-              );
-              if (context.mounted) {
-                context.showSnackBar('Failed to set process priority: $e');
-              }
-            }
+            await globalState.appController.safeRun(
+              () => globalState.appController.setProcessPriority(value),
+            );
           }
         },
       ),
@@ -337,70 +301,63 @@ class BatteryOptimizationItem extends StatelessWidget {
   }
 }
 
-class LoopbackProtectionItem extends ConsumerWidget {
-  const LoopbackProtectionItem({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final loopbackProtection = ref.watch(
-      vpnSettingProvider.select((state) => state.loopbackProtection),
-    );
-
-    return ListItem.switchItem(
-      title: Text(appLocalizations.loopbackProtection),
-      subtitle: Text(appLocalizations.loopbackProtectionDesc),
-      delegate: SwitchDelegate(
-        value: loopbackProtection,
-        onChanged: (bool value) {
-          ref
-              .read(vpnSettingProvider.notifier)
-              .updateState(
-                (state) => state.copyWith(loopbackProtection: value),
-              );
-        },
-      ),
-    );
-  }
-}
-
 class DisableQuicSection extends ConsumerWidget {
   const DisableQuicSection({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isManaged = ref.watch(
-      currentProfileProvider.select((profile) => profile?.isManaged ?? false),
-    );
-    final disableQuic = ref.watch(
-      vpnSettingProvider.select((state) => state.disableQuic),
-    );
-    final managedOptions = ref.watch(
-      managedSettingProvider.select((state) => state.options),
-    );
-    final managedQuic =
-        managedOptions['禁用内核QUIC流量'] ?? managedOptions['屏蔽内核QUIC流量'] ?? true;
-    final enabled = isManaged ? managedQuic : disableQuic;
-
-    return ListItem.switchItem(
-      title: Text(appLocalizations.disableQuic),
-      subtitle: Text(appLocalizations.disableQuicDesc),
-      delegate: SwitchDelegate(
-        value: enabled,
-        onChanged: (bool value) async {
-          ref
-              .read(vpnSettingProvider.notifier)
-              .updateState((state) => state.copyWith(disableQuic: value));
-          if (isManaged) {
-            globalState.appController.updateManagedSetting(
-              (state) => state.copyWith(
-                options: {...state.options, '禁用内核QUIC流量': value}
-                  ..remove('屏蔽内核QUIC流量'),
-              ),
-            );
-          }
-          globalState.appController.setupClashConfigDebounce();
-        },
+    final (:disableQuic, :disableQuicBypassDirect) = ref.watch(
+      vpnSettingProvider.select(
+        (state) => (
+          disableQuic: state.disableQuic,
+          disableQuicBypassDirect: state.disableQuicBypassDirect,
+        ),
       ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListItem.switchItem(
+          title: Text(appLocalizations.disableQuic),
+          subtitle: Text(appLocalizations.disableQuicDesc),
+          delegate: SwitchDelegate(
+            value: disableQuic,
+            onChanged: (bool value) {
+              ref
+                  .read(vpnSettingProvider.notifier)
+                  .updateState((state) => state.copyWith(disableQuic: value));
+            },
+          ),
+        ),
+        if (disableQuic) ...[
+          Divider(
+            height: 1,
+            thickness: 1,
+            color: context.colorScheme.outlineVariant.withValues(
+              alpha: context.colorScheme.brightness == Brightness.light
+                  ? 0.6
+                  : 0.45,
+            ),
+            indent: 16,
+            endIndent: 16,
+          ),
+          ListItem.switchItem(
+            title: Text(appLocalizations.disableQuicBypassDirect),
+            subtitle: Text(appLocalizations.disableQuicBypassDirectDesc),
+            delegate: SwitchDelegate(
+              value: disableQuicBypassDirect,
+              onChanged: (bool value) {
+                ref
+                    .read(vpnSettingProvider.notifier)
+                    .updateState(
+                      (state) => state.copyWith(disableQuicBypassDirect: value),
+                    );
+              },
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -542,7 +499,7 @@ class TraySection extends ConsumerWidget {
           title: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(appLocalizations.trayEnhancement),
+              Flexible(child: Text(appLocalizations.trayEnhancement)),
               if (showClickBehaviorSetting) ...[
                 TitleSettingButton(
                   tooltip: appLocalizations.trayClickBehavior,
@@ -753,27 +710,36 @@ class _OtherSettingViewState extends State<OtherSettingView>
 
   @override
   Widget build(BuildContext context) {
-    List<Widget> items = [
-      const SmartAutoStopSection(),
-      if (system.isAndroid) const DozeSuspendItem(),
-      if (system.isAndroid) const QuickResponseItem(),
-      if (system.isAndroid) const StoreFixItem(),
-      const LoopbackProtectionItem(),
-      const DisableQuicSection(),
-      if (system.isAndroid) const HighPriorityNotificationItem(),
-      if (system.isAndroid) const NetworkSpeedNotificationItem(),
-      if (!system.isAndroid) const TraySection(),
-      if (system.isWindows) const HighPriorityItem(),
-      if (system.isWindows) const NetworkFixItem(),
-      if (system.isDesktop) const CloseConnectionsItem(),
-      if (_showBatteryOptimization)
-        BatteryOptimizationItem(onRequest: _requestBatteryOptimization),
-    ];
-
-    if (items.isEmpty) {
-      return const Center(child: Text('No settings available'));
-    }
-
-    return generateListView(generateSection(items: items));
+    return generateListView([
+      ...generateSection(
+        title: appLocalizations.connections,
+        items: [
+          const SmartAutoStopSection(),
+          if (system.isAndroid) const QuickResponseItem(),
+          if (system.isDesktop) const CloseConnectionsItem(),
+          const DisableQuicSection(),
+        ],
+      ),
+      if (system.isAndroid)
+        ...generateSection(
+          title: appLocalizations.notification,
+          items: const [
+            HighPriorityNotificationItem(),
+            NetworkSpeedNotificationItem(),
+          ],
+        ),
+      ...generateSection(
+        title: appLocalizations.system,
+        items: [
+          if (system.isAndroid) const DozeSuspendItem(),
+          if (system.isAndroid) const StoreFixItem(),
+          if (!system.isAndroid) const TraySection(),
+          if (system.isWindows) const HighPriorityItem(),
+          if (system.isWindows) const NetworkFixItem(),
+          if (_showBatteryOptimization)
+            BatteryOptimizationItem(onRequest: _requestBatteryOptimization),
+        ],
+      ),
+    ]);
   }
 }

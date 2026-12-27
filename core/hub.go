@@ -3,14 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"core/overlay"
+	"core/platform"
+	"core/profile"
 	"core/state"
 	"core/toolbox"
+	t "core/tun"
 	"encoding/json"
 	"fmt"
-	"math"
 	"net"
 	"os"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"runtime/metrics"
@@ -25,6 +27,7 @@ import (
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	adapterProvider "github.com/metacubex/mihomo/adapter/provider"
 	"github.com/metacubex/mihomo/common/observable"
 	"github.com/metacubex/mihomo/common/utils"
 	"github.com/metacubex/mihomo/common/yaml"
@@ -32,27 +35,24 @@ import (
 	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/iface"
 	"github.com/metacubex/mihomo/component/mmdb"
+	"github.com/metacubex/mihomo/component/profile/cachefile"
 	"github.com/metacubex/mihomo/component/resolver"
-	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub/executor"
-	"github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/hub/route"
 	"github.com/metacubex/mihomo/log"
 	mihomoNtp "github.com/metacubex/mihomo/ntp/ntp"
 	rulesProvider "github.com/metacubex/mihomo/rules/provider"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
-
-	yamlv3 "go.yaml.in/yaml/v3"
 )
 
 var (
 	isInit              = false
 	externalProviders   = map[string]cp.Provider{}
 	logSubscriber       observable.Subscription[log.Event]
-	ageMutex            sync.Mutex
 	requestHistoryLock  sync.RWMutex
 	requestHistory      []*statistic.TrackerInfo
 	isStreamingRequests atomic.Bool
@@ -71,8 +71,11 @@ func init() {
 			defer runLock.Unlock()
 			return isRunning, currentConfig, currentRawConfig
 		},
-		AgeLock: &ageMutex,
+		AgeLock: &profile.AgeMutex,
 	})
+	profile.ValidateSetup = func(params *profile.SetupParams) string {
+		return handleValidateConfig(&profile.ValidateConfigParams{Setup: params})
+	}
 }
 
 func handleInitClash(paramsString string) bool {
@@ -83,7 +86,7 @@ func handleInitClash(paramsString string) bool {
 	}
 	version = params.Version
 	if !isInit {
-		if !isAllowedHomeDir(params.HomeDir) {
+		if !platform.IsAllowedHomeDir(params.HomeDir) {
 			return false
 		}
 		constant.SetHomeDir(params.HomeDir)
@@ -91,8 +94,11 @@ func handleInitClash(paramsString string) bool {
 		toolbox.InitKvStore(params.HomeDir)
 		isInit = true
 		ensureLogSubscriber()
-		initPermissionGuard(params.HomeDir)
-		startIPv6Monitor()
+		platform.InitPermissionGuard(params.HomeDir)
+		t.StartIPv6Monitor(func() {
+			syncRunningTunInet6()
+			checkTunForwarding()
+		})
 	}
 	return isInit
 }
@@ -101,8 +107,10 @@ func handleStartListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	isRunning = true
+	adapterProvider.HoldHealthChecks(healthCheckStartHold)
 	updateListeners()
 	resolver.ResetConnection()
+	overlay.ActivateAuto()
 	return true
 }
 
@@ -110,9 +118,12 @@ func handleStopListener() bool {
 	runLock.Lock()
 	defer runLock.Unlock()
 	isRunning = false
-	listener.StopListener()
-	resetOverlays(tunnel.Proxies(), tunnel.Providers())
+	stopListeners()
+	closeConnections()
+	renewInboundListeners()
+	overlay.ResetAll(tunnel.Proxies(), tunnel.Providers())
 	toolbox.FlushTrafficStats()
+	flushDelayStore(true)
 	return true
 }
 
@@ -127,7 +138,7 @@ func freeCoreMemory(purge bool) {
 	runtime.GC()
 	debug.FreeOSMemory()
 	if purge {
-		purgeNativeMemory()
+		platform.PurgeNativeMemory()
 	}
 }
 
@@ -147,6 +158,7 @@ func handleForceGc(forceFreeOSMemory, purge bool) bool {
 func handleShutdown() bool {
 	toolbox.FlushTrafficStats()
 	toolbox.FlushKvStore()
+	closeDelayStore()
 	stopListeners()
 	executor.Shutdown()
 	tryUnloadGeoData()
@@ -163,31 +175,25 @@ func handleShutdown() bool {
 	return true
 }
 
-var shortIDRegexp = regexp.MustCompile(`(?m)(short-id\s*:\s*)([0-9a-fA-F]+)(\s*(?:$|[,\s#\}]))`)
-
-func patchYamlShortID(data []byte) []byte {
-	return shortIDRegexp.ReplaceAll(data, []byte(`${1}"${2}"${3}`))
-}
-
-func handleValidateConfig(params *ValidateConfigParams) string {
+func handleValidateConfig(params *profile.ValidateConfigParams) string {
 	if params.Setup != nil {
 		prepared, err := prepareSetup(params.Setup)
 		if err != nil {
 			return err.Error()
 		}
-		if constant.DefaultTestURL == params.Setup.TestURL && len(overlayProxies(prepared.cfg.Proxies, prepared.cfg.Providers)) == 0 {
+		if constant.DefaultTestURL() == params.Setup.TestURL && len(overlay.Proxies(prepared.cfg.Proxies, prepared.cfg.Providers)) == 0 {
 			storePreparedSetup(prepared)
 			return ""
 		}
-		closeOverlays(prepared.cfg.Proxies, prepared.cfg.Providers)
+		overlay.CloseAll(prepared.cfg.Proxies, prepared.cfg.Providers)
 		return ""
 	}
-	return validateProfileContent([]byte(params.Data), params.AgeSecretKey)
+	return profile.ValidateContent([]byte(params.Data), params.AgeSecretKey)
 }
 
 func handleDecryptAgeConfig(params *DecryptAgeConfigParams) string {
-	ageMutex.Lock()
-	defer ageMutex.Unlock()
+	profile.AgeMutex.Lock()
+	defer profile.AgeMutex.Unlock()
 
 	decrypted, err := age.DecryptBytes([]byte(params.Data), params.AgeSecretKey)
 	if err != nil {
@@ -292,6 +298,10 @@ func orderedGroupNames(proxies map[string]constant.Proxy) []string {
 }
 
 func marshalProxies(proxies map[string]constant.Proxy) ([]byte, error) {
+	return marshalProxiesAt(proxies, currentGroupsChangeSeq())
+}
+
+func marshalProxiesAt(proxies map[string]constant.Proxy, seq uint64) ([]byte, error) {
 	groupNames := orderedGroupNames(proxies)
 	payload := proxiesPayload{
 		Names:  make([]string, 0, len(proxies)),
@@ -343,7 +353,7 @@ func marshalProxies(proxies map[string]constant.Proxy) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	rememberGroupNows(nows)
+	rememberGroupNowsAt(nows, seq, true)
 	return data, nil
 }
 
@@ -353,7 +363,8 @@ func handleGetProxies() string {
 	if !isInit {
 		return ""
 	}
-	bytes, err := marshalProxies(tunnel.Proxies())
+	seq := currentGroupsChangeSeq()
+	bytes, err := marshalProxiesAt(tunnel.Proxies(), seq)
 	if err != nil {
 		log.Errorln("[APP] marshal proxies error: %v", err)
 		return ""
@@ -397,6 +408,7 @@ func handleChangeProxy(data string, fn func(string string)) {
 			fn(err.Error())
 			return
 		}
+		noteSmartGroup(groupName)
 
 		fn("")
 	}()
@@ -473,19 +485,23 @@ func testProxyDelay(ctx context.Context, name, testUrl string, timeout int64) De
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Millisecond*time.Duration(timeout))
 	defer cancel()
+	start := time.Now()
 	value, err := proxy.URLTest(ctx, testUrl, expectedStatus)
 	if err == nil && value != 0 {
 		delay.Value = int32(value)
+		recordFirstDelay(testUrl, proxy.Name(), time.Since(start), value)
 	}
 	return delay
 }
 
 func handleAsyncTestDelay(paramsString string, fn func(string)) {
-	mBatch.Go(paramsString, func() (bool, error) {
+	go func() {
+		asyncDelaySlots <- struct{}{}
+		defer func() { <-asyncDelaySlots }()
 		var params = &TestDelayParams{}
 		if err := json.Unmarshal([]byte(paramsString), params); err != nil {
 			fn("")
-			return false, nil
+			return
 		}
 		testUrl := delayTestURL(params.TestUrl)
 		ctx, batch := startDelayBatch([]delayTarget{{Name: params.ProxyName, Url: testUrl}})
@@ -493,8 +509,7 @@ func handleAsyncTestDelay(paramsString string, fn func(string)) {
 		finishDelayBatch(batch)
 		data, _ := json.Marshal(delay)
 		fn(string(data))
-		return false, nil
-	})
+	}()
 }
 
 func handleCloseConnections() bool {
@@ -585,12 +600,6 @@ func dialerDependents(groupName string) []string {
 	return names
 }
 
-func handleGetDialerDependents(groupName string) []string {
-	runLock.Lock()
-	defer runLock.Unlock()
-	return dialerDependents(groupName)
-}
-
 func handleCloseGroupConnections(groupName string) bool {
 	runLock.Lock()
 	defer runLock.Unlock()
@@ -670,19 +679,19 @@ func handleUpdateGeoData(geoType string, geoName string, fn func(value string)) 
 		path := constant.Path.Resolve(geoName)
 		switch geoType {
 		case "MMDB":
-			err := updater.UpdateMMDBWithPath(path)
+			err := updateMMDBWithPath(path)
 			if err != nil {
 				fn(err.Error())
 				return
 			}
 		case "ASN":
-			err := updater.UpdateASNWithPath(path)
+			err := updateASNWithPath(path)
 			if err != nil {
 				fn(err.Error())
 				return
 			}
 		case "GeoSite":
-			err := updater.UpdateGeoSiteWithPath(path)
+			err := updateGeoSiteWithPath(path)
 			if err != nil {
 				fn(err.Error())
 				return
@@ -801,6 +810,7 @@ func recordLogHistory(entry logEntry) {
 	logHistoryLock.Lock()
 	defer logHistoryLock.Unlock()
 	if len(logHistory) >= maxLogHistory {
+		logHistory[0] = logEntry{}
 		logHistory = logHistory[1:]
 	}
 	logHistory = append(logHistory, entry)
@@ -826,7 +836,7 @@ func ensureLogSubscriber() {
 			entry := logEntry{Event: logData, Time: time.Now().UnixMilli()}
 			recordLogHistory(entry)
 			if !isStreamingLogs.Load() {
-				if logData.LogLevel != log.ERROR {
+				if logData.LogLevel != log.ERROR || !isPushForeground() {
 					continue
 				}
 			}
@@ -1039,267 +1049,24 @@ func handleGetMode() string {
 	return tunnel.Mode().String()
 }
 
+var setStateMu sync.Mutex
+
 func handleSetState(params string) {
+	setStateMu.Lock()
+	defer setStateMu.Unlock()
 	_ = json.Unmarshal([]byte(params), state.CurrentState)
+	tunnel.SetBlockQUIC(
+		state.CurrentState.VpnProps.DisableQuic,
+		state.CurrentState.VpnProps.DisableQuicBypassDirect,
+	)
 	toolbox.ConfigureTrafficStats(
 		state.CurrentState.TrafficStats,
 		state.CurrentState.CurrentProfileName,
 	)
-}
-
-func configSnippet(rawCfg *config.RawConfig) map[string]any {
-	proxies := make([]string, 0, len(rawCfg.Proxy))
-	for _, proxy := range rawCfg.Proxy {
-		if name, ok := proxy["name"].(string); ok {
-			proxies = append(proxies, name)
-		}
-	}
-	return map[string]any{
-		"proxies":        proxies,
-		"proxy-groups":   rawCfg.ProxyGroup,
-		"rules":          rawCfg.Rule,
-		"rule-providers": rawCfg.RuleProvider,
-		"sub-rules":      rawCfg.SubRules,
-	}
-}
-
-func handleGetConfig(params *GetConfigParams) (any, error) {
-	rawCfg, err := readProfile(params.Path, params.AgeSecretKey)
-	if err != nil {
-		return nil, err
-	}
-	if len(params.DisabledGroups) > 0 {
-		disabled := make(map[string]bool, len(params.DisabledGroups))
-		for _, name := range params.DisabledGroups {
-			disabled[name] = true
-		}
-		rawCfg.ProxyGroup = disableGroups(rawCfg.ProxyGroup, disabled)
-	}
-	if params.Snippet {
-		return configSnippet(rawCfg), nil
-	}
-	return rawCfg, nil
-}
-
-func handleExportConfig(params *ExportConfigParams) error {
-	rawCfg, err := readProfile(params.Path, params.AgeSecretKey)
-	if err != nil {
-		return err
-	}
-	if params.ExpandProviders {
-		if err := expandProxyProviders(rawCfg, expandOptions{
-			ProvidersPath: params.ProvidersPath,
-			AgeSecretKey:  params.AgeSecretKey,
-			Refresh:       params.Refresh,
-		}); err != nil {
-			return err
-		}
-	}
-	bytes, err := json.Marshal(rawCfg)
-	if err != nil {
-		return err
-	}
-	return writeProfileFile(params.Output, bytes, false)
-}
-
-func readProfile(path string, ageSecretKey string) (*config.RawConfig, error) {
-	bytes, err := readFile(path)
-	if err != nil {
-		return nil, err
-	}
-	return parseProfile(bytes, ageSecretKey)
-}
-
-func parseProfile(bytes []byte, ageSecretKey string) (*config.RawConfig, error) {
-	ageMutex.Lock()
-	defer ageMutex.Unlock()
-
-	if ageSecretKey != "" {
-		age.SetGlobalSecretKeys(ageSecretKey)
-		defer age.SetGlobalSecretKeys()
-	}
-	return config.UnmarshalRawConfig(patchYamlShortID(bytes))
-}
-
-func loadPatchedConfig(params *SetupParams) (*config.RawConfig, string, error) {
-	var rawCfg *config.RawConfig
-	var err error
-	if params.ScriptedConfig != "" {
-		defer os.Remove(params.ScriptedConfig)
-		var bytes []byte
-		bytes, err = readFile(params.ScriptedConfig)
-		if err != nil {
-			return nil, "", err
-		}
-		rawCfg, err = decodeScriptedConfig(bytes)
-	} else {
-		rawCfg, err = readProfile(params.ProfilePath, params.AgeSecretKey)
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	if params.Patch == nil {
-		return rawCfg, "", nil
-	}
-	global, err := applyPatch(rawCfg, params.Patch)
-	if err != nil {
-		return nil, "", err
-	}
-	return rawCfg, global, nil
-}
-
-func decodeScriptedConfig(data []byte) (*config.RawConfig, error) {
-	rawCfg := config.DefaultRawConfig()
-	scripted := struct {
-		*config.RawConfig
-		Rules []string `json:"rules"`
-	}{RawConfig: rawCfg}
-	if err := json.Unmarshal(data, &scripted); err != nil {
-		return config.UnmarshalRawConfig(data)
-	}
-	if scripted.Rules != nil {
-		rawCfg.Rule = scripted.Rules
-	}
-	for _, item := range rawCfg.Proxy {
-		normalizeJsonNumbers(item)
-	}
-	for _, item := range rawCfg.ProxyGroup {
-		normalizeJsonNumbers(item)
-	}
-	for _, item := range rawCfg.Listeners {
-		normalizeJsonNumbers(item)
-	}
-	for _, item := range rawCfg.ProxyProvider {
-		normalizeJsonNumbers(item)
-	}
-	for _, item := range rawCfg.RuleProvider {
-		normalizeJsonNumbers(item)
-	}
-	normalizeJsonNumbers(rawCfg.Hosts)
-	return rawCfg, nil
-}
-
-func normalizeJsonNumbers(value any) any {
-	switch typed := value.(type) {
-	case float64:
-		if typed == math.Trunc(typed) && math.Abs(typed) < 1<<53 {
-			return int(typed)
-		}
-	case map[string]any:
-		for key, item := range typed {
-			typed[key] = normalizeJsonNumbers(item)
-		}
-	case []any:
-		for index, item := range typed {
-			typed[index] = normalizeJsonNumbers(item)
-		}
-	}
-	return value
-}
-
-func handleGetRuntimeConfig(params *SetupParams) (string, error) {
-	scripted := params.ScriptedConfig != ""
-	path := params.ProfilePath
-	if scripted {
-		path = params.ScriptedConfig
-	}
-	source, err := readFile(path)
-	if err != nil {
-		return "", err
-	}
-	var before *config.RawConfig
-	if scripted {
-		before, err = decodeScriptedConfig(source)
-	} else {
-		source = patchYamlShortID(source)
-		before, err = parseProfile(source, params.AgeSecretKey)
-	}
-	if err != nil {
-		return "", err
-	}
-	after, _, err := loadPatchedConfig(params)
-	if err != nil {
-		return "", err
-	}
-	var forced map[string]json.RawMessage
-	if params.Patch != nil && hasPatchValue(params.Patch.General) {
-		_ = json.Unmarshal(params.Patch.General, &forced)
-	}
-	root, err := buildRuntimeConfigNode(source, before, after, forced)
-	if err != nil {
-		return "", err
-	}
-	out, err := marshalYamlNode(root)
-	if err != nil {
-		return "", err
-	}
-	return string(out), nil
-}
-
-func walkYamlScalars(node *yamlv3.Node, visit func(*yamlv3.Node)) {
-	if node.Kind == yamlv3.ScalarNode {
-		visit(node)
-	}
-	for _, child := range node.Content {
-		walkYamlScalars(child, visit)
-	}
-}
-
-func encodeYamlNode(root *yamlv3.Node) ([]byte, error) {
-	var out strings.Builder
-	encoder := yamlv3.NewEncoder(&out)
-	encoder.SetIndent(2)
-	if err := encoder.Encode(root); err != nil {
-		return nil, err
-	}
-	if err := encoder.Close(); err != nil {
-		return nil, err
-	}
-	return []byte(out.String()), nil
-}
-
-func marshalYamlNode(root *yamlv3.Node) ([]byte, error) {
-	const privateUseStart, privateUseEnd = rune(0xE000), rune(0xF8FF)
-	used := map[rune]bool{}
-	placeholders := map[rune]rune{}
-	walkYamlScalars(root, func(node *yamlv3.Node) {
-		for _, char := range node.Value {
-			if char >= privateUseStart && char <= privateUseEnd {
-				used[char] = true
-			} else if char > 0xFFFF {
-				placeholders[char] = 0
-			}
-		}
-	})
-	if len(placeholders) == 0 {
-		return encodeYamlNode(root)
-	}
-	next := privateUseStart
-	restore := make([]string, 0, len(placeholders)*2)
-	for char := range placeholders {
-		for used[next] {
-			next++
-		}
-		if next > privateUseEnd {
-			return encodeYamlNode(root)
-		}
-		placeholders[char] = next
-		restore = append(restore, string(next), string(char))
-		next++
-	}
-	walkYamlScalars(root, func(node *yamlv3.Node) {
-		node.Value = strings.Map(func(char rune) rune {
-			if placeholder, ok := placeholders[char]; ok {
-				return placeholder
-			}
-			return char
-		}, node.Value)
-	})
-	out, err := encodeYamlNode(root)
-	if err != nil {
-		return nil, err
-	}
-	return []byte(strings.NewReplacer(restore...).Replace(string(out))), nil
+	configureDelayStore(state.CurrentState.DelayHistory)
+	configureSmartNetwork(state.CurrentState.SmartNetwork, state.CurrentState.NetworkKey)
+	configureSmartSensitivity(state.CurrentState.SmartSensitivity)
+	configureSmartPick(state.CurrentState.SmartPick)
 }
 
 func handleFlushFakeIP() bool {
@@ -1335,22 +1102,27 @@ func handleUpdateConfig(bytes []byte) string {
 }
 
 func handleSetupConfig(bytes []byte) *SetupResult {
-	var params = defaultSetupParams()
-	err := UnmarshalJson(bytes, params)
+	var params = profile.DefaultSetupParams()
+	err := profile.UnmarshalJSON(bytes, params)
 	if err != nil {
 		log.Errorln("unmarshalRawConfig error %v", err)
 		return &SetupResult{Message: err.Error()}
 	}
-	clearSuspendedHealthChecks()
-	clearSuspendedWireGuard()
-	suspendModeLock.Lock()
-	currentSuspendMode = 0
-	toolbox.SuspendTrafficStats(false)
-	suspendModeLock.Unlock()
 	global, err := setupConfig(params)
 	if err != nil {
 		return &SetupResult{Message: err.Error()}
 	}
+	suspendModeLock.Lock()
+	switch currentSuspendMode {
+	case 1:
+		clearSuspendedHealthChecks()
+		clearSuspendedWireGuard()
+		enterSuspend()
+	case 2:
+		clearSuspendedHealthChecks()
+		enterDozeSuspend()
+	}
+	suspendModeLock.Unlock()
 	return &SetupResult{Global: global}
 }
 
@@ -1358,6 +1130,36 @@ var (
 	currentSuspendMode = 0
 	suspendModeLock    sync.Mutex
 )
+
+func enterSuspend() {
+	markDelayGrace()
+	go flushDelayStore(true)
+	tunnel.OnSuspend()
+	pauseHealthChecks()
+	pauseWireGuard()
+
+	mihomoNtp.ReCreateNTPService("", 0, "", nil, false)
+
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
+		_ = c.Close()
+		return true
+	})
+	overlay.ResetAll(tunnel.Proxies(), tunnel.Providers())
+	closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
+	cachefile.FlushPendingFakeIP()
+
+	freeCoreMemory(true)
+}
+
+func enterDozeSuspend() {
+	markDelayGrace()
+	go flushDelayStore(true)
+	pauseHealthChecks()
+	closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
+	cachefile.FlushPendingFakeIP()
+	toolbox.SuspendTrafficStats(true)
+	freeCoreMemory(true)
+}
 
 func handleSuspend(mode int) bool {
 	if !isInit {
@@ -1372,20 +1174,7 @@ func handleSuspend(mode int) bool {
 			return true
 		}
 		log.Infoln("[APP] Suspend mode enabled")
-		tunnel.OnSuspend()
-		pauseHealthChecks()
-		pauseWireGuard()
-
-		mihomoNtp.ReCreateNTPService("", 0, "", nil, false)
-
-		statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
-			_ = c.Close()
-			return true
-		})
-		resetOverlays(tunnel.Proxies(), tunnel.Providers())
-		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
-
-		freeCoreMemory(true)
+		enterSuspend()
 		currentSuspendMode = 1
 
 	case 2:
@@ -1393,10 +1182,7 @@ func handleSuspend(mode int) bool {
 			return true
 		}
 		log.Infoln("[APP] Doze suspend mode enabled")
-		pauseHealthChecks()
-		closeIdleOutbounds(tunnel.Proxies(), tunnel.Providers())
-		toolbox.SuspendTrafficStats(true)
-		freeCoreMemory(true)
+		enterDozeSuspend()
 		currentSuspendMode = 2
 
 	case 0:
@@ -1404,6 +1190,7 @@ func handleSuspend(mode int) bool {
 			return true
 		}
 		log.Infoln("[APP] Resume from suspend")
+		markDelayGrace()
 		prevMode := currentSuspendMode
 		currentSuspendMode = 0
 		toolbox.SuspendTrafficStats(false)
@@ -1412,6 +1199,7 @@ func handleSuspend(mode int) bool {
 			tunnel.OnRunning()
 			resumeHealthChecks()
 			resumeWireGuard()
+			overlay.ActivateAuto()
 
 			runLock.Lock()
 			cfg := currentConfig
@@ -1437,12 +1225,26 @@ func handleSuspend(mode int) bool {
 }
 
 func init() {
+	route.SetEmbedMode(true)
 	adapter.UrlTestHook = func(url string, name string, delay uint16) {
 		value := int32(-1)
 		if delay != 0 {
 			value = int32(delay)
 		}
 		pushDelay(Delay{Url: url, Name: name, Value: value})
+		recordDelaySample(url, name, delay, adapter.UnifiedDelay.Load())
+		noteSmartSample(url)
+	}
+	route.SwitchProxiesCallback = func(group string, _ string) {
+		notifyGroupsChanged(true)
+		noteSmartGroup(group)
+	}
+	route.StateChangedCallback = func() {
+		notifyGroupsChanged(true)
+	}
+	adapterProvider.OnProxiesUpdated = func(string) {
+		notifyGroupsChanged(false)
+		scheduleSmartPick()
 	}
 	statistic.DefaultRequestNotify = func(c statistic.Tracker) {
 		info := c.Info()
@@ -1452,10 +1254,7 @@ func init() {
 		if !isStreamingRequests.Load() {
 			return
 		}
-		sendMessage(Message{
-			Type: RequestMessage,
-			Data: info,
-		})
+		sendRequestMessage(info)
 	}
 }
 
@@ -1465,6 +1264,7 @@ func recordRequestHistory(info *statistic.TrackerInfo) {
 	requestHistoryLock.Lock()
 	defer requestHistoryLock.Unlock()
 	if len(requestHistory) >= maxRequestHistory {
+		requestHistory[0] = nil
 		requestHistory = requestHistory[1:]
 	}
 	requestHistory = append(requestHistory, info)

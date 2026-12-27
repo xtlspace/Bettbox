@@ -372,6 +372,22 @@ class ToolInfoGrid extends StatelessWidget {
   }
 }
 
+class EditableGridTip extends StatelessWidget {
+  const EditableGridTip({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ToolNote(
+      icon: Icons.touch_app_outlined,
+      text: globalState.isAndroidTV
+          ? appLocalizations.toolboxEditTipTv
+          : system.isDesktop
+          ? appLocalizations.toolboxEditTipDesktop
+          : appLocalizations.toolboxEditTip,
+    );
+  }
+}
+
 class ToolNote extends StatelessWidget {
   final IconData icon;
   final String text;
@@ -946,7 +962,6 @@ class ToolRing extends StatelessWidget {
   final String unit;
   final double ratio;
   final Color? color;
-  final double size;
 
   const ToolRing({
     super.key,
@@ -955,7 +970,6 @@ class ToolRing extends StatelessWidget {
     required this.unit,
     required this.ratio,
     this.color,
-    this.size = 76,
   });
 
   @override
@@ -967,7 +981,7 @@ class ToolRing extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         RingChart(
-          size: size,
+          size: 76,
           strokeWidth: 6,
           total: 1,
           trackColor: accent.withValues(alpha: 0.12),

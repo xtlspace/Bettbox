@@ -4,8 +4,10 @@ import 'dart:math';
 import 'package:bett_box/common/common.dart';
 import 'package:bett_box/enum/enum.dart';
 import 'package:bett_box/models/models.dart';
+import 'package:bett_box/providers/app.dart';
 import 'package:bett_box/widgets/fade_box.dart';
 import 'package:bett_box/widgets/text.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _lightShadows = [
@@ -99,10 +101,11 @@ class MessageManagerState extends State<MessageManager> {
 
   @override
   Widget build(BuildContext context) {
-    final isMobile =
-        utils.getViewMode(MediaQuery.sizeOf(context).width) == ViewMode.mobile;
+    final size = MediaQuery.sizeOf(context);
+    final isMobile = utils.getViewMode(size.width) == ViewMode.mobile;
+    final paddingTop = MediaQuery.paddingOf(context).top;
     final top = isMobile
-        ? MediaQuery.paddingOf(context).top + 8
+        ? (paddingTop > size.height * 0.3 ? 20.0 : paddingTop) + 8
         : kToolbarHeight + 8;
     final colorScheme = context.colorScheme;
     final isLight = colorScheme.brightness == Brightness.light;
@@ -127,9 +130,17 @@ class MessageManagerState extends State<MessageManager> {
             child: IgnorePointer(
               child: ValueListenableBuilder(
                 valueListenable: _messagesNotifier,
-                builder: (_, messages, child) => AnimatedOpacity(
-                  opacity: messages.isEmpty ? 0 : 1,
-                  duration: const Duration(milliseconds: 250),
+                builder: (_, messages, child) => Consumer(
+                  builder: (_, ref, child) {
+                    final hasWallpaper = ref.watch(
+                      wallpaperProvider.select((state) => state != null),
+                    );
+                    return AnimatedOpacity(
+                      opacity: messages.isEmpty || hasWallpaper ? 0 : 1,
+                      duration: const Duration(milliseconds: 250),
+                      child: child,
+                    );
+                  },
                   child: child,
                 ),
                 child: DecoratedBox(

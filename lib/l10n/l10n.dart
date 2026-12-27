@@ -230,10 +230,10 @@ class AppLocalizations {
     return Intl.message('Restart App', name: 'restartApp', desc: '', args: []);
   }
 
-  /// `Background Watermark`
+  /// `Card Watermark`
   String get backgroundWatermark {
     return Intl.message(
-      'Background Watermark',
+      'Card Watermark',
       name: 'backgroundWatermark',
       desc: '',
       args: [],
@@ -485,26 +485,6 @@ class AppLocalizations {
     );
   }
 
-  /// `Loopback Protection`
-  String get loopbackProtection {
-    return Intl.message(
-      'Loopback Protection',
-      name: 'loopbackProtection',
-      desc: '',
-      args: [],
-    );
-  }
-
-  /// `Block loopback traffic from errors`
-  String get loopbackProtectionDesc {
-    return Intl.message(
-      'Block loopback traffic from errors',
-      name: 'loopbackProtectionDesc',
-      desc: '',
-      args: [],
-    );
-  }
-
   /// `Disable QUIC`
   String get disableQuic {
     return Intl.message(
@@ -520,6 +500,26 @@ class AppLocalizations {
     return Intl.message(
       'Disable QUIC to mitigate specific network issues',
       name: 'disableQuicDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Bypass Direct`
+  String get disableQuicBypassDirect {
+    return Intl.message(
+      'Bypass Direct',
+      name: 'disableQuicBypassDirect',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Automatically allow direct QUIC traffic`
+  String get disableQuicBypassDirectDesc {
+    return Intl.message(
+      'Automatically allow direct QUIC traffic',
+      name: 'disableQuicBypassDirectDesc',
       desc: '',
       args: [],
     );
@@ -1055,11 +1055,11 @@ class AppLocalizations {
     return Intl.message('Install', name: 'install', desc: '', args: []);
   }
 
-  /// `Update download started`
-  String get updateDownloadStarted {
+  /// `Download in Background`
+  String get backgroundDownload {
     return Intl.message(
-      'Update download started',
-      name: 'updateDownloadStarted',
+      'Download in Background',
+      name: 'backgroundDownload',
       desc: '',
       args: [],
     );
@@ -2650,6 +2650,16 @@ class AppLocalizations {
     return Intl.message('Test URL', name: 'testUrl', desc: '', args: []);
   }
 
+  /// `Override Config`
+  String get overrideTestUrl {
+    return Intl.message(
+      'Override Config',
+      name: 'overrideTestUrl',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Delay Test`
   String get startTest {
     return Intl.message('Delay Test', name: 'startTest', desc: '', args: []);
@@ -3060,11 +3070,11 @@ class AppLocalizations {
     );
   }
 
-  /// `Other Contributors (Random Order)`
-  String get otherContributors {
+  /// `Contributors (Random Order)`
+  String get contributors {
     return Intl.message(
-      'Other Contributors (Random Order)',
-      name: 'otherContributors',
+      'Contributors (Random Order)',
+      name: 'contributors',
       desc: '',
       args: [],
     );
@@ -3260,6 +3270,16 @@ class AppLocalizations {
     return Intl.message(
       'Auto-select using preset rules?',
       name: 'intelligentSelectedConfirm',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Deselect the currently selected apps?`
+  String get cancelSelectAllConfirm {
+    return Intl.message(
+      'Deselect the currently selected apps?',
+      name: 'cancelSelectAllConfirm',
       desc: '',
       args: [],
     );
@@ -3560,6 +3580,46 @@ class AppLocalizations {
     );
   }
 
+  /// `Test Interval`
+  String get testInterval {
+    return Intl.message(
+      'Test Interval',
+      name: 'testInterval',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `How often auto groups test node delay`
+  String get testIntervalDesc {
+    return Intl.message(
+      'How often auto groups test node delay',
+      name: 'testIntervalDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Delay Tolerance`
+  String get testTolerance {
+    return Intl.message(
+      'Delay Tolerance',
+      name: 'testTolerance',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Adjust the switching tolerance of auto test groups`
+  String get testToleranceDesc {
+    return Intl.message(
+      'Adjust the switching tolerance of auto test groups',
+      name: 'testToleranceDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Concurrency Limit`
   String get concurrencyLimit {
     return Intl.message(
@@ -3605,10 +3665,10 @@ class AppLocalizations {
     );
   }
 
-  /// `View current DNS configuration`
+  /// `DNS-related settings`
   String get dnsDesc {
     return Intl.message(
-      'View current DNS configuration',
+      'DNS-related settings',
       name: 'dnsDesc',
       desc: '',
       args: [],
@@ -3930,6 +3990,351 @@ class AppLocalizations {
     return Intl.message(
       'Override profile\'s NTP settings',
       name: 'overrideNtpDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Override DNS`
+  String get overrideDns {
+    return Intl.message(
+      'Override DNS',
+      name: 'overrideDns',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Override profile's DNS settings`
+  String get overrideDnsDesc {
+    return Intl.message(
+      'Override profile\'s DNS settings',
+      name: 'overrideDnsDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Status`
+  String get status {
+    return Intl.message('Status', name: 'status', desc: '', args: []);
+  }
+
+  /// `Uses system DNS when disabled`
+  String get statusDesc {
+    return Intl.message(
+      'Uses system DNS when disabled',
+      name: 'statusDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Listen`
+  String get listen {
+    return Intl.message('Listen', name: 'listen', desc: '', args: []);
+  }
+
+  /// `Prioritize DoH HTTP/3`
+  String get preferH3Desc {
+    return Intl.message(
+      'Prioritize DoH HTTP/3',
+      name: 'preferH3Desc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Respect Rules`
+  String get respectRules {
+    return Intl.message(
+      'Respect Rules',
+      name: 'respectRules',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `DNS connections follow Rules`
+  String get respectRulesDesc {
+    return Intl.message(
+      'DNS connections follow Rules',
+      name: 'respectRulesDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `FakeIP Range`
+  String get fakeipRange {
+    return Intl.message(
+      'FakeIP Range',
+      name: 'fakeipRange',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `FakeIPv6 Range`
+  String get fakeipRangeV6 {
+    return Intl.message(
+      'FakeIPv6 Range',
+      name: 'fakeipRangeV6',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `FakeIP Filter Mode`
+  String get fakeIpFilterMode {
+    return Intl.message(
+      'FakeIP Filter Mode',
+      name: 'fakeIpFilterMode',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Blacklist`
+  String get blacklist {
+    return Intl.message('Blacklist', name: 'blacklist', desc: '', args: []);
+  }
+
+  /// `Whitelist`
+  String get whitelist {
+    return Intl.message('Whitelist', name: 'whitelist', desc: '', args: []);
+  }
+
+  /// `FakeIP Filter`
+  String get fakeipFilter {
+    return Intl.message(
+      'FakeIP Filter',
+      name: 'fakeipFilter',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `FakeIP TTL`
+  String get fakeipTtl {
+    return Intl.message('FakeIP TTL', name: 'fakeipTtl', desc: '', args: []);
+  }
+
+  /// `Default Nameserver`
+  String get defaultNameserver {
+    return Intl.message(
+      'Default Nameserver',
+      name: 'defaultNameserver',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Resolve DNS servers`
+  String get defaultNameserverDesc {
+    return Intl.message(
+      'Resolve DNS servers',
+      name: 'defaultNameserverDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Nameserver`
+  String get nameserver {
+    return Intl.message('Nameserver', name: 'nameserver', desc: '', args: []);
+  }
+
+  /// `Resolve domain names`
+  String get nameserverDesc {
+    return Intl.message(
+      'Resolve domain names',
+      name: 'nameserverDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Cache Algorithm`
+  String get cacheAlgorithm {
+    return Intl.message(
+      'Cache Algorithm',
+      name: 'cacheAlgorithm',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Use Hosts`
+  String get useHosts {
+    return Intl.message('Use Hosts', name: 'useHosts', desc: '', args: []);
+  }
+
+  /// `Use System Hosts`
+  String get useSystemHosts {
+    return Intl.message(
+      'Use System Hosts',
+      name: 'useSystemHosts',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Nameserver Policy`
+  String get nameserverPolicy {
+    return Intl.message(
+      'Nameserver Policy',
+      name: 'nameserverPolicy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Specify domain-specific nameservers`
+  String get nameserverPolicyDesc {
+    return Intl.message(
+      'Specify domain-specific nameservers',
+      name: 'nameserverPolicyDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Proxy Nameserver`
+  String get proxyNameserver {
+    return Intl.message(
+      'Proxy Nameserver',
+      name: 'proxyNameserver',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Resolve proxy node domains`
+  String get proxyNameserverDesc {
+    return Intl.message(
+      'Resolve proxy node domains',
+      name: 'proxyNameserverDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Direct Nameserver`
+  String get directNameserver {
+    return Intl.message(
+      'Direct Nameserver',
+      name: 'directNameserver',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Resolve direct domains`
+  String get directNameserverDesc {
+    return Intl.message(
+      'Resolve direct domains',
+      name: 'directNameserverDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Direct DNS Follows Policy`
+  String get directNameserverFollowPolicy {
+    return Intl.message(
+      'Direct DNS Follows Policy',
+      name: 'directNameserverFollowPolicy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Fallback`
+  String get fallback {
+    return Intl.message('Fallback', name: 'fallback', desc: '', args: []);
+  }
+
+  /// `Usually offshore DNS`
+  String get fallbackDesc {
+    return Intl.message(
+      'Usually offshore DNS',
+      name: 'fallbackDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `GeoIP Code`
+  String get geoipCode {
+    return Intl.message('GeoIP Code', name: 'geoipCode', desc: '', args: []);
+  }
+
+  /// `Fallback Concurrent`
+  String get fallbackConcurrent {
+    return Intl.message(
+      'Fallback Concurrent',
+      name: 'fallbackConcurrent',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Query default DNS and Fallback synchronously`
+  String get fallbackConcurrentDesc {
+    return Intl.message(
+      'Query default DNS and Fallback synchronously',
+      name: 'fallbackConcurrentDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Node Private DNS`
+  String get nodeDns {
+    return Intl.message(
+      'Node Private DNS',
+      name: 'nodeDns',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Keep the profile's private DNS resolution policy`
+  String get nodeDnsDesc {
+    return Intl.message(
+      'Keep the profile\'s private DNS resolution policy',
+      name: 'nodeDnsDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `With managed mode or an override script on, the built-in DNS is used and the override options below no longer apply`
+  String get overrideDnsInactive {
+    return Intl.message(
+      'With managed mode or an override script on, the built-in DNS is used and the override options below no longer apply',
+      name: 'overrideDnsInactive',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Resolution Trace`
+  String get dnsTrace {
+    return Intl.message(
+      'Resolution Trace',
+      name: 'dnsTrace',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `View runtime configuration and trace how a domain resolves`
+  String get dnsTraceDesc {
+    return Intl.message(
+      'View runtime configuration and trace how a domain resolves',
+      name: 'dnsTraceDesc',
       desc: '',
       args: [],
     );
@@ -5960,11 +6365,41 @@ class AppLocalizations {
     );
   }
 
-  /// `Open Zashboard`
-  String get openDashboard {
+  /// `Open {name}`
+  String openDashboard(Object name) {
     return Intl.message(
-      'Open Zashboard',
+      'Open $name',
       name: 'openDashboard',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Dashboard`
+  String get dashboardPanel {
+    return Intl.message(
+      'Dashboard',
+      name: 'dashboardPanel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Use HTTPS links`
+  String get useHttpsLink {
+    return Intl.message(
+      'Use HTTPS links',
+      name: 'useHttpsLink',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Access the encrypted online panel by default`
+  String get dashboardPanelHttpsDesc {
+    return Intl.message(
+      'Access the encrypted online panel by default',
+      name: 'dashboardPanelHttpsDesc',
       desc: '',
       args: [],
     );
@@ -7110,6 +7545,26 @@ class AppLocalizations {
     );
   }
 
+  /// `The core is on a filesystem mounted with nosuid, so the AppImage cannot enable TUN. Install the deb or rpm package instead`
+  String get coreMountNosuidAppImage {
+    return Intl.message(
+      'The core is on a filesystem mounted with nosuid, so the AppImage cannot enable TUN. Install the deb or rpm package instead',
+      name: 'coreMountNosuidAppImage',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The app is running from a read-only location, so TUN cannot be enabled. Move it to the Applications folder and reopen it`
+  String get coreMountReadOnly {
+    return Intl.message(
+      'The app is running from a read-only location, so TUN cannot be enabled. Move it to the Applications folder and reopen it',
+      name: 'coreMountReadOnly',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Core authorization did not take effect: the running core lacks CAP_NET_ADMIN, TUN may fail`
   String get coreCapabilityNotEffective {
     return Intl.message(
@@ -7117,6 +7572,16 @@ class AppLocalizations {
       name: 'coreCapabilityNotEffective',
       desc: '',
       args: [],
+    );
+  }
+
+  /// `IPv4 forwarding is enabled on "{name}" (usually because Windows Mobile Hotspot is on), so IPv4 connections are expected to fail in TUN mode. Turn off Mobile Hotspot first; if that does not help, run this in an administrator PowerShell:`
+  String tunForwardingConflict(Object name) {
+    return Intl.message(
+      'IPv4 forwarding is enabled on "$name" (usually because Windows Mobile Hotspot is on), so IPv4 connections are expected to fail in TUN mode. Turn off Mobile Hotspot first; if that does not help, run this in an administrator PowerShell:',
+      name: 'tunForwardingConflict',
+      desc: '',
+      args: [name],
     );
   }
 
@@ -7200,6 +7665,16 @@ class AppLocalizations {
     return Intl.message(
       'Outbound',
       name: 'speedTestOutbound',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select Node`
+  String get speedTestPickNode {
+    return Intl.message(
+      'Select Node',
+      name: 'speedTestPickNode',
       desc: '',
       args: [],
     );
@@ -7505,6 +7980,16 @@ class AppLocalizations {
     );
   }
 
+  /// `Peak`
+  String get speedTestPeak {
+    return Intl.message('Peak', name: 'speedTestPeak', desc: '', args: []);
+  }
+
+  /// `Avg`
+  String get speedTestAverage {
+    return Intl.message('Avg', name: 'speedTestAverage', desc: '', args: []);
+  }
+
   /// `Network Quality`
   String get speedTestQuality {
     return Intl.message(
@@ -7560,10 +8045,10 @@ class AppLocalizations {
     );
   }
 
-  /// `When enabled, the selected speed test server is always resolved with system DNS, which can help in some cases`
+  /// `When enabled, the selected speed test server is always resolved with system DNS, which is useful for special direct connection tests`
   String get speedTestUseSystemDnsDesc {
     return Intl.message(
-      'When enabled, the selected speed test server is always resolved with system DNS, which can help in some cases',
+      'When enabled, the selected speed test server is always resolved with system DNS, which is useful for special direct connection tests',
       name: 'speedTestUseSystemDnsDesc',
       desc: '',
       args: [],
@@ -10000,6 +10485,21 @@ class AppLocalizations {
     return Intl.message('Trend', name: 'trafficTrend', desc: '', args: []);
   }
 
+  /// `Daily avg`
+  String get trafficDailyAvg {
+    return Intl.message(
+      'Daily avg',
+      name: 'trafficDailyAvg',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `View day`
+  String get trafficViewDay {
+    return Intl.message('View day', name: 'trafficViewDay', desc: '', args: []);
+  }
+
   /// `Ranking`
   String get trafficRanking {
     return Intl.message('Ranking', name: 'trafficRanking', desc: '', args: []);
@@ -10579,6 +11079,16 @@ class AppLocalizations {
     return Intl.message('Usage Style', name: 'usageStyle', desc: '', args: []);
   }
 
+  /// `Single row`
+  String get usageStyleSingle {
+    return Intl.message(
+      'Single row',
+      name: 'usageStyleSingle',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Bars`
   String get usageStyleBar {
     return Intl.message('Bars', name: 'usageStyleBar', desc: '', args: []);
@@ -11074,16 +11584,6 @@ class AppLocalizations {
     return Intl.message('Built-in', name: 'builtIn', desc: '', args: []);
   }
 
-  /// `Built-in mode`
-  String get builtInManagedMode {
-    return Intl.message(
-      'Built-in mode',
-      name: 'builtInManagedMode',
-      desc: '',
-      args: [],
-    );
-  }
-
   /// `Group Order`
   String get ruleSort {
     return Intl.message('Group Order', name: 'ruleSort', desc: '', args: []);
@@ -11464,6 +11964,56 @@ class AppLocalizations {
     );
   }
 
+  /// `Please import using standard share links or YAML`
+  String get nodeImportFullConfig {
+    return Intl.message(
+      'Please import using standard share links or YAML',
+      name: 'nodeImportFullConfig',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Please import regular subscription links on the Profiles page`
+  String get nodeImportSubscriptionUrl {
+    return Intl.message(
+      'Please import regular subscription links on the Profiles page',
+      name: 'nodeImportSubscriptionUrl',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Please import using a standard URI share link`
+  String get nodeImportInnerFormat {
+    return Intl.message(
+      'Please import using a standard URI share link',
+      name: 'nodeImportInnerFormat',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{scheme}:// links aren't supported yet`
+  String nodeImportUnsupportedScheme(Object scheme) {
+    return Intl.message(
+      '$scheme:// links aren\'t supported yet',
+      name: 'nodeImportUnsupportedScheme',
+      desc: '',
+      args: [scheme],
+    );
+  }
+
+  /// `{name} isn't supported by the current core`
+  String nodeImportUnsupportedTransport(Object name) {
+    return Intl.message(
+      '$name isn\'t supported by the current core',
+      name: 'nodeImportUnsupportedTransport',
+      desc: '',
+      args: [name],
+    );
+  }
+
   /// `Add from the clipboard, a QR code, a file or manual input, or register WARP`
   String get addNodeDesc {
     return Intl.message(
@@ -11529,10 +12079,10 @@ class AppLocalizations {
     );
   }
 
-  /// `When the region group does not exist, the node is used as a regular node.`
+  /// `When the front proxy does not exist, the node is used as a regular node.`
   String get managedNodeTip {
     return Intl.message(
-      'When the region group does not exist, the node is used as a regular node.',
+      'When the front proxy does not exist, the node is used as a regular node.',
       name: 'managedNodeTip',
       desc: '',
       args: [],
@@ -11549,11 +12099,21 @@ class AppLocalizations {
     );
   }
 
-  /// `Only applies to the current profile in non-managed mode`
+  /// `Applies only to the current profile outside managed or script mode`
   String get injectNodeDesc {
     return Intl.message(
-      'Only applies to the current profile in non-managed mode',
+      'Applies only to the current profile outside managed or script mode',
       name: 'injectNodeDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Applies globally by default in managed or script mode`
+  String get injectNodeGlobalDesc {
+    return Intl.message(
+      'Applies globally by default in managed or script mode',
+      name: 'injectNodeGlobalDesc',
       desc: '',
       args: [],
     );
@@ -12030,6 +12590,26 @@ class AppLocalizations {
     );
   }
 
+  /// `Connect on start`
+  String get overlayAutoConnect {
+    return Intl.message(
+      'Connect on start',
+      name: 'overlayAutoConnect',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Join the network as soon as the proxy starts or the config reloads`
+  String get overlayAutoConnectDesc {
+    return Intl.message(
+      'Join the network as soon as the proxy starts or the config reloads',
+      name: 'overlayAutoConnectDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Connecting`
   String get overlayStarting {
     return Intl.message(
@@ -12102,6 +12682,18 @@ class AppLocalizations {
       name: 'overlayRulesExist',
       desc: '',
       args: [],
+    );
+  }
+
+  /// `{count, plural, one{Also remove {count} associated routing rule} other{Also remove {count} associated routing rules}}`
+  String deleteNodeRulesTip(num count) {
+    return Intl.plural(
+      count,
+      one: 'Also remove $count associated routing rule',
+      other: 'Also remove $count associated routing rules',
+      name: 'deleteNodeRulesTip',
+      desc: '',
+      args: [count],
     );
   }
 
@@ -12278,6 +12870,948 @@ class AppLocalizations {
       desc: '',
       args: [],
     );
+  }
+
+  /// `Custom background`
+  String get wallpaper {
+    return Intl.message(
+      'Custom background',
+      name: 'wallpaper',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Customize the app's background and wallpaper`
+  String get wallpaperDesc {
+    return Intl.message(
+      'Customize the app\'s background and wallpaper',
+      name: 'wallpaperDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No wallpaper set`
+  String get wallpaperEmpty {
+    return Intl.message(
+      'No wallpaper set',
+      name: 'wallpaperEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Choose image`
+  String get wallpaperPick {
+    return Intl.message(
+      'Choose image',
+      name: 'wallpaperPick',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Remove wallpaper`
+  String get wallpaperRemove {
+    return Intl.message(
+      'Remove wallpaper',
+      name: 'wallpaperRemove',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Images`
+  String get wallpaperImages {
+    return Intl.message('Images', name: 'wallpaperImages', desc: '', args: []);
+  }
+
+  /// `Gallery`
+  String get wallpaperGallery {
+    return Intl.message(
+      'Gallery',
+      name: 'wallpaperGallery',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Per-image settings`
+  String get wallpaperSeparate {
+    return Intl.message(
+      'Per-image settings',
+      name: 'wallpaperSeparate',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Remember adjustments and effect for each wallpaper`
+  String get wallpaperSeparateDesc {
+    return Intl.message(
+      'Remember adjustments and effect for each wallpaper',
+      name: 'wallpaperSeparateDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Effect`
+  String get wallpaperEffect {
+    return Intl.message('Effect', name: 'wallpaperEffect', desc: '', args: []);
+  }
+
+  /// `Clear`
+  String get wallpaperClear {
+    return Intl.message('Clear', name: 'wallpaperClear', desc: '', args: []);
+  }
+
+  /// `Soft`
+  String get wallpaperMuted {
+    return Intl.message('Soft', name: 'wallpaperMuted', desc: '', args: []);
+  }
+
+  /// `Blur`
+  String get wallpaperBlur {
+    return Intl.message('Blur', name: 'wallpaperBlur', desc: '', args: []);
+  }
+
+  /// `Fade out`
+  String get wallpaperFadeOut {
+    return Intl.message(
+      'Fade out',
+      name: 'wallpaperFadeOut',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Top only`
+  String get wallpaperTop {
+    return Intl.message('Top only', name: 'wallpaperTop', desc: '', args: []);
+  }
+
+  /// `Original`
+  String get wallpaperOriginal {
+    return Intl.message(
+      'Original',
+      name: 'wallpaperOriginal',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Image adjustments`
+  String get wallpaperAdjust {
+    return Intl.message(
+      'Image adjustments',
+      name: 'wallpaperAdjust',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Wallpaper overlay`
+  String get wallpaperFade {
+    return Intl.message(
+      'Wallpaper overlay',
+      name: 'wallpaperFade',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Opacity`
+  String get wallpaperOpacity {
+    return Intl.message(
+      'Opacity',
+      name: 'wallpaperOpacity',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Unable to read this image`
+  String get wallpaperDecodeFailed {
+    return Intl.message(
+      'Unable to read this image',
+      name: 'wallpaperDecodeFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This image is too large; use one under 50 megapixels or a JPEG`
+  String get wallpaperTooLarge {
+    return Intl.message(
+      'This image is too large; use one under 50 megapixels or a JPEG',
+      name: 'wallpaperTooLarge',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Framing`
+  String get wallpaperFocus {
+    return Intl.message('Framing', name: 'wallpaperFocus', desc: '', args: []);
+  }
+
+  /// `Drag the frame to adjust framing`
+  String get wallpaperFocusDesc {
+    return Intl.message(
+      'Drag the frame to adjust framing',
+      name: 'wallpaperFocusDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Top overlay`
+  String get wallpaperTitleFade {
+    return Intl.message(
+      'Top overlay',
+      name: 'wallpaperTitleFade',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Cards`
+  String get wallpaperCards {
+    return Intl.message('Cards', name: 'wallpaperCards', desc: '', args: []);
+  }
+
+  /// `Sidebar`
+  String get wallpaperSidebar {
+    return Intl.message(
+      'Sidebar',
+      name: 'wallpaperSidebar',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Sidebar and title bar`
+  String get wallpaperSidebarTitleBar {
+    return Intl.message(
+      'Sidebar and title bar',
+      name: 'wallpaperSidebarTitleBar',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Sidebar style`
+  String get wallpaperSidebarStyle {
+    return Intl.message(
+      'Sidebar style',
+      name: 'wallpaperSidebarStyle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Floating card`
+  String get wallpaperSidebarCard {
+    return Intl.message(
+      'Floating card',
+      name: 'wallpaperSidebarCard',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Soft mist`
+  String get wallpaperSidebarFade {
+    return Intl.message(
+      'Soft mist',
+      name: 'wallpaperSidebarFade',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Bottom navigation bar`
+  String get wallpaperNavBar {
+    return Intl.message(
+      'Bottom navigation bar',
+      name: 'wallpaperNavBar',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Same as cards`
+  String get wallpaperFollow {
+    return Intl.message(
+      'Same as cards',
+      name: 'wallpaperFollow',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Applies to`
+  String get wallpaperPages {
+    return Intl.message(
+      'Applies to',
+      name: 'wallpaperPages',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Shown on`
+  String get wallpaperShownPages {
+    return Intl.message(
+      'Shown on',
+      name: 'wallpaperShownPages',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Toolbox subpages`
+  String get wallpaperToolPages {
+    return Intl.message(
+      'Toolbox subpages',
+      name: 'wallpaperToolPages',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Proxies subpages`
+  String get wallpaperProxyPages {
+    return Intl.message(
+      'Proxies subpages',
+      name: 'wallpaperProxyPages',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Profiles subpages`
+  String get wallpaperProfilePages {
+    return Intl.message(
+      'Profiles subpages',
+      name: 'wallpaperProfilePages',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `App settings`
+  String get wallpaperSettingPages {
+    return Intl.message(
+      'App settings',
+      name: 'wallpaperSettingPages',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Editor`
+  String get wallpaperEditor {
+    return Intl.message('Editor', name: 'wallpaperEditor', desc: '', args: []);
+  }
+
+  /// `Page overlay`
+  String get wallpaperVeil {
+    return Intl.message(
+      'Page overlay',
+      name: 'wallpaperVeil',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Improves readability on content pages`
+  String get wallpaperVeilDesc {
+    return Intl.message(
+      'Improves readability on content pages',
+      name: 'wallpaperVeilDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Adaptive backing`
+  String get wallpaperLegible {
+    return Intl.message(
+      'Adaptive backing',
+      name: 'wallpaperLegible',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Adjusts backing to match wallpaper colors`
+  String get wallpaperLegibleDesc {
+    return Intl.message(
+      'Adjusts backing to match wallpaper colors',
+      name: 'wallpaperLegibleDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Button style`
+  String get actionStyle {
+    return Intl.message(
+      'Button style',
+      name: 'actionStyle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Circles`
+  String get actionStyleCircle {
+    return Intl.message(
+      'Circles',
+      name: 'actionStyleCircle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Grouped`
+  String get actionStyleGroup {
+    return Intl.message(
+      'Grouped',
+      name: 'actionStyleGroup',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Capsule`
+  String get actionStyleCapsule {
+    return Intl.message(
+      'Capsule',
+      name: 'actionStyleCapsule',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `VPN failed to start, please try again later`
+  String get vpnStartFailed {
+    return Intl.message(
+      'VPN failed to start, please try again later',
+      name: 'vpnStartFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Backup file is corrupted or invalid`
+  String get backupFileInvalid {
+    return Intl.message(
+      'Backup file is corrupted or invalid',
+      name: 'backupFileInvalid',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Restored {count} profiles`
+  String recoveredProfiles(Object count) {
+    return Intl.message(
+      'Restored $count profiles',
+      name: 'recoveredProfiles',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Profile URLs were not included in the backup. Edit the profiles to add URLs for auto-update`
+  String get recoveredProfilesNoUrl {
+    return Intl.message(
+      'Profile URLs were not included in the backup. Edit the profiles to add URLs for auto-update',
+      name: 'recoveredProfilesNoUrl',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `These profiles failed validation. Confirm to skip them and restore the rest:`
+  String get recoverySkipInvalidProfiles {
+    return Intl.message(
+      'These profiles failed validation. Confirm to skip them and restore the rest:',
+      name: 'recoverySkipInvalidProfiles',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Stability`
+  String get delayStability {
+    return Intl.message(
+      'Stability',
+      name: 'delayStability',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Health`
+  String get stability {
+    return Intl.message('Health', name: 'stability', desc: '', args: []);
+  }
+
+  /// `Health History`
+  String get historyHealth {
+    return Intl.message(
+      'Health History',
+      name: 'historyHealth',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Scored {count} / {total}`
+  String scoredCount(Object count, Object total) {
+    return Intl.message(
+      'Scored $count / $total',
+      name: 'scoredCount',
+      desc: '',
+      args: [count, total],
+    );
+  }
+
+  /// `Quick score`
+  String get quickScore {
+    return Intl.message('Quick score', name: 'quickScore', desc: '', args: []);
+  }
+
+  /// `Score`
+  String get stabilityScore {
+    return Intl.message('Score', name: 'stabilityScore', desc: '', args: []);
+  }
+
+  /// `{grade, select, excellent {Excellent} good {Good} fair {Fair} poor {Poor} other {Pending}}`
+  String stabilityGrade(Object grade) {
+    return Intl.select(
+      grade,
+      {
+        'excellent': 'Excellent',
+        'good': 'Good',
+        'fair': 'Fair',
+        'poor': 'Poor',
+        'other': 'Pending',
+      },
+      name: 'stabilityGrade',
+      desc: '',
+      args: [grade],
+    );
+  }
+
+  /// `{kind, select, high {Reliable} low {Some fails} other {Many fails}}`
+  String stabilityAvailabilityNote(Object kind) {
+    return Intl.select(
+      kind,
+      {'high': 'Reliable', 'low': 'Some fails', 'other': 'Many fails'},
+      name: 'stabilityAvailabilityNote',
+      desc: '',
+      args: [kind],
+    );
+  }
+
+  /// `{kind, select, steady {steady} jittery {variable} other {laggy}}`
+  String stabilityVariationNote(Object kind) {
+    return Intl.select(
+      kind,
+      {'steady': 'steady', 'jittery': 'variable', 'other': 'laggy'},
+      name: 'stabilityVariationNote',
+      desc: '',
+      args: [kind],
+    );
+  }
+
+  /// `Rank {rank}/{total}`
+  String stabilityRank(Object rank, Object total) {
+    return Intl.message(
+      'Rank $rank/$total',
+      name: 'stabilityRank',
+      desc: '',
+      args: [rank, total],
+    );
+  }
+
+  /// `{count, plural, one{{count} more test} other{{count} more tests}}`
+  String stabilityPendingHint(num count) {
+    return Intl.plural(
+      count,
+      one: '$count more test',
+      other: '$count more tests',
+      name: 'stabilityPendingHint',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Test more to rank`
+  String get stabilityNoRankHint {
+    return Intl.message(
+      'Test more to rank',
+      name: 'stabilityNoRankHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Availability`
+  String get availability {
+    return Intl.message(
+      'Availability',
+      name: 'availability',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Median`
+  String get medianDelay {
+    return Intl.message('Median', name: 'medianDelay', desc: '', args: []);
+  }
+
+  /// `Variation`
+  String get delaySwing {
+    return Intl.message('Variation', name: 'delaySwing', desc: '', args: []);
+  }
+
+  /// `High latency`
+  String get spikeRate {
+    return Intl.message('High latency', name: 'spikeRate', desc: '', args: []);
+  }
+
+  /// `Trend`
+  String get delayTrend {
+    return Intl.message('Trend', name: 'delayTrend', desc: '', args: []);
+  }
+
+  /// `Normal`
+  String get normalRange {
+    return Intl.message('Normal', name: 'normalRange', desc: '', args: []);
+  }
+
+  /// `Median {value}ms`
+  String medianValue(Object value) {
+    return Intl.message(
+      'Median ${value}ms',
+      name: 'medianValue',
+      desc: '',
+      args: [value],
+    );
+  }
+
+  /// `High`
+  String get fluctuation {
+    return Intl.message('High', name: 'fluctuation', desc: '', args: []);
+  }
+
+  /// `Failed`
+  String get testFailed {
+    return Intl.message('Failed', name: 'testFailed', desc: '', args: []);
+  }
+
+  /// `{mode, select, bars {Bars} other {Dots}}`
+  String delayChartMode(Object mode) {
+    return Intl.select(
+      mode,
+      {'bars': 'Bars', 'other': 'Dots'},
+      name: 'delayChartMode',
+      desc: '',
+      args: [mode],
+    );
+  }
+
+  /// `{count} tests · {start} – {end}`
+  String delayHistorySummary(Object count, Object start, Object end) {
+    return Intl.message(
+      '$count tests · $start – $end',
+      name: 'delayHistorySummary',
+      desc: '',
+      args: [count, start, end],
+    );
+  }
+
+  /// `No records yet`
+  String get delayHistoryEmpty {
+    return Intl.message(
+      'No records yet',
+      name: 'delayHistoryEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `All tests failed`
+  String get delayAllFailed {
+    return Intl.message(
+      'All tests failed',
+      name: 'delayAllFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Scored after 3 tests; then at most one record per minute\nData kept up to 7 days; each finished hour merged into one\nVariation: how much slower the slowest 10% of tests are than the median`
+  String get delayStabilityHint {
+    return Intl.message(
+      'Scored after 3 tests; then at most one record per minute\nData kept up to 7 days; each finished hour merged into one\nVariation: how much slower the slowest 10% of tests are than the median',
+      name: 'delayStabilityHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Now`
+  String get delayChartNow {
+    return Intl.message('Now', name: 'delayChartNow', desc: '', args: []);
+  }
+
+  /// `Health Settings`
+  String get delayHistorySettings {
+    return Intl.message(
+      'Health Settings',
+      name: 'delayHistorySettings',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Record latency history`
+  String get recordDelayHistory {
+    return Intl.message(
+      'Record latency history',
+      name: 'recordDelayHistory',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Store test results locally to score health, kept up to 7 days. Turning off deletes all records`
+  String get recordDelayHistoryDesc {
+    return Intl.message(
+      'Store test results locally to score health, kept up to 7 days. Turning off deletes all records',
+      name: 'recordDelayHistoryDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Smart Takeover`
+  String get smartTakeover {
+    return Intl.message(
+      'Smart Takeover',
+      name: 'smartTakeover',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `When on, Smart health scores take over the core's url-test switching`
+  String get smartTakeoverDesc {
+    return Intl.message(
+      'When on, Smart health scores take over the core\'s url-test switching',
+      name: 'smartTakeoverDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Per-Network Records`
+  String get smartNetwork {
+    return Intl.message(
+      'Per-Network Records',
+      name: 'smartNetwork',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `When on, records are kept separately for the current network type for more accurate Smart takeover`
+  String get smartNetworkDesc {
+    return Intl.message(
+      'When on, records are kept separately for the current network type for more accurate Smart takeover',
+      name: 'smartNetworkDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Switch Sensitivity`
+  String get smartSensitivity {
+    return Intl.message(
+      'Switch Sensitivity',
+      name: 'smartSensitivity',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Lazy`
+  String get smartSensitivityLazy {
+    return Intl.message(
+      'Lazy',
+      name: 'smartSensitivityLazy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Balanced`
+  String get smartSensitivityBalanced {
+    return Intl.message(
+      'Balanced',
+      name: 'smartSensitivityBalanced',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Active`
+  String get smartSensitivityActive {
+    return Intl.message(
+      'Active',
+      name: 'smartSensitivityActive',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Stay on the current node and switch only when it gets clearly worse`
+  String get smartSensitivityLazyDesc {
+    return Intl.message(
+      'Stay on the current node and switch only when it gets clearly worse',
+      name: 'smartSensitivityLazyDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Balance stability and speed`
+  String get smartSensitivityBalancedDesc {
+    return Intl.message(
+      'Balance stability and speed',
+      name: 'smartSensitivityBalancedDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Switch to better-performing nodes sooner`
+  String get smartSensitivityActiveDesc {
+    return Intl.message(
+      'Switch to better-performing nodes sooner',
+      name: 'smartSensitivityActiveDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clear history`
+  String get clearDelayHistory {
+    return Intl.message(
+      'Clear history',
+      name: 'clearDelayHistory',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Latency history for all profiles will be deleted. This cannot be undone`
+  String get clearDelayHistoryTip {
+    return Intl.message(
+      'Latency history for all profiles will be deleted. This cannot be undone',
+      name: 'clearDelayHistoryTip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Turn off and delete records?`
+  String get disableDelayHistoryTitle {
+    return Intl.message(
+      'Turn off and delete records?',
+      name: 'disableDelayHistoryTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{size} on disk · {count} records in this profile`
+  String delayHistoryUsage(Object size, Object count) {
+    return Intl.message(
+      '$size on disk · $count records in this profile',
+      name: 'delayHistoryUsage',
+      desc: '',
+      args: [size, count],
+    );
+  }
+
+  /// `Latency history is off`
+  String get delayHistoryOff {
+    return Intl.message(
+      'Latency history is off',
+      name: 'delayHistoryOff',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `When on, each test result is stored locally to draw trends and score health, kept up to 7 days`
+  String get delayHistoryOffDesc {
+    return Intl.message(
+      'When on, each test result is stored locally to draw trends and score health, kept up to 7 days',
+      name: 'delayHistoryOffDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Turn on`
+  String get enable {
+    return Intl.message('Turn on', name: 'enable', desc: '', args: []);
+  }
+
+  /// `Startup`
+  String get startup {
+    return Intl.message('Startup', name: 'startup', desc: '', args: []);
+  }
+
+  /// `Display`
+  String get display {
+    return Intl.message('Display', name: 'display', desc: '', args: []);
+  }
+
+  /// `Notifications`
+  String get notification {
+    return Intl.message(
+      'Notifications',
+      name: 'notification',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Nodes`
+  String get infoNodes {
+    return Intl.message('Nodes', name: 'infoNodes', desc: '', args: []);
+  }
+
+  /// `Groups`
+  String get infoGroups {
+    return Intl.message('Groups', name: 'infoGroups', desc: '', args: []);
+  }
+
+  /// `Rules`
+  String get infoRules {
+    return Intl.message('Rules', name: 'infoRules', desc: '', args: []);
   }
 }
 

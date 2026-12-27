@@ -47,7 +47,7 @@ const configKey = 'config';
 const customSidebarIconKey = 'custom_sidebar_icon';
 const customDashboardTitleKey = 'custom_dashboard_title';
 const lastManagedScriptVersionKey = 'last_managed_script_version';
-const scriptCacheVersion = 1;
+const scriptCacheVersion = 4;
 const restartAutoStartKey = 'restart_auto_start';
 const double dialogCommonWidth = 300;
 const repository = 'xtlspace/Bettbox';
@@ -77,6 +77,7 @@ const defaultTestUrl = 'https://cp.cloudflare.com/generate_204';
 
 // Preset test URLs
 const presetTestUrls = [
+  'https://captive.apple.com',
   'https://www.gstatic.com/generate_204',
   'https://www.google.com/generate_204',
   'https://cp.cloudflare.com/generate_204',

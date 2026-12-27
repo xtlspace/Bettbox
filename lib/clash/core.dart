@@ -89,6 +89,7 @@ class ClashCore {
       }
       await syncBundleMRS(homePath);
     } catch (e) {
+      commonPrint.error('Init geo files failed: $e');
       exit(0);
     }
     try {
@@ -232,6 +233,8 @@ class ClashCore {
     String? ageSecretKey,
     bool expandProviders = false,
     bool refresh = false,
+    bool nodeDns = false,
+    List<Map<String, dynamic>> nodes = const [],
   }) async {
     final res = await clashInterface.exportConfig(
       await appPath.getProfilePath(id),
@@ -241,6 +244,8 @@ class ClashCore {
           ? await appPath.getProvidersDirPath(id)
           : null,
       refresh: refresh,
+      nodeDns: nodeDns,
+      nodes: nodes,
     );
     if (res.isError) {
       throw res.message;
@@ -302,10 +307,10 @@ class ClashCore {
     );
   }
 
-  Future<List<TrackerInfo>> getConnections() async {
+  Future<List<TrackerInfo>?> getConnections() async {
     final res = await clashInterface.getConnections();
     if (res.isEmpty) {
-      return [];
+      return null;
     }
     try {
       return await Isolate.run<List<TrackerInfo>>(() {
@@ -316,7 +321,7 @@ class ClashCore {
       });
     } catch (e) {
       commonPrint.warn('Parse connections failed: $e');
-      return [];
+      return null;
     }
   }
 
@@ -370,9 +375,6 @@ class ClashCore {
 
   Future<bool> checkDialerUdp(String name) async =>
       await clashInterface.checkDialerUdp(name);
-
-  Future<List<String>> getDialerDependents(String groupName) async =>
-      await clashInterface.getDialerDependents(groupName);
 
   void resetConnections() {
     _forget(clashInterface.resetConnections(), 'resetConnections');
@@ -489,6 +491,23 @@ class ClashCore {
       for (final item in decoded)
         if (item is Map) Delay.fromJson(Map<String, Object?>.from(item)),
     ];
+  }
+
+  Future<int> getProxyCount(String id, {String? ageSecretKey}) async {
+    final profilePath = await appPath.getProfilePath(id);
+    final res = await clashInterface.getConfig(
+      profilePath,
+      ageSecretKey: ageSecretKey,
+      count: true,
+      providersPath: await appPath.getProvidersDirPath(id),
+    );
+    if (!res.isSuccess) {
+      throw res.message;
+    }
+    return switch (res.data) {
+      final int count => count,
+      _ => throw 'Invalid proxy count: ${res.data}',
+    };
   }
 
   Future<Map<String, dynamic>> getConfig(
@@ -773,6 +792,57 @@ class ClashCore {
 
   Future<Map<String, Object?>> registerWarp() =>
       _toolboxJson(ActionMethod.registerWarp);
+
+  Future<DelayHistory> getDelayHistory({
+    required String name,
+    required String url,
+    String? member,
+    List<DelayRankTarget> members = const [],
+  }) async => DelayHistory.fromJson(
+    await _toolboxJson(
+      ActionMethod.getDelayHistory,
+      data: json.encode({
+        'name': name,
+        'url': url,
+        'member': ?member,
+        'members': members,
+      }),
+    ),
+  );
+
+  Future<List<DelayRankItem>> getDelayRanking(
+    List<DelayRankTarget> members,
+  ) async {
+    if (members.isEmpty) return const [];
+    final value = await clashInterface.toolboxInvoke(
+      ActionMethod.getDelayRanking,
+      data: json.encode({'members': members}),
+    );
+    if (value.isEmpty) return const [];
+    final decoded = json.decode(value);
+    if (decoded is! List) return const [];
+    return [
+      for (final item in decoded)
+        if (item is Map)
+          DelayRankItem.fromJson(Map<String, Object?>.from(item)),
+    ];
+  }
+
+  Future<DelayHistoryUsage> getDelayHistoryUsage() async =>
+      DelayHistoryUsage.fromJson(
+        await _toolboxJson(ActionMethod.getDelayHistoryUsage),
+      );
+
+  Future<void> clearDelayHistory() async {
+    await clashInterface.toolboxInvoke(ActionMethod.clearDelayHistory);
+  }
+
+  Future<void> clearDelayScope(String profilePath) async {
+    await clashInterface.toolboxInvoke(
+      ActionMethod.clearDelayScope,
+      data: profilePath,
+    );
+  }
 
   Future<OverlayStatus> getOverlayStatus(
     String id, {

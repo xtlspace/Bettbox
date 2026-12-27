@@ -220,7 +220,8 @@ pub mod core {
                         continue;
                     }
                     log_message("Dev helper service exiting after core exit".to_string());
-                    std::process::exit(0);
+                    crate::service::hub::request_shutdown();
+                    break;
                 }
                 Ok(None) => {}
                 Err(e) => {

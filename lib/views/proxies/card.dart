@@ -43,7 +43,7 @@ final proxyIconProvider = Provider.autoDispose.family<String, String>((
   }
 
   return ref.watch(
-    groupsProvider.select((groups) => groups.getGroup(proxyName)?.icon ?? ''),
+    groupMapProvider.select((map) => map[proxyName]?.icon ?? ''),
   );
 });
 
@@ -156,10 +156,10 @@ class ProxyCard extends StatelessWidget {
   Widget _buildProxyNameWithIcon(
     WidgetRef ref, {
     required Widget nameWidget,
-    required bool showComputedMark,
+    required bool showMark,
   }) {
     Widget wrapPadding(Widget child) {
-      if (showComputedMark) {
+      if (showMark) {
         return Padding(padding: const EdgeInsets.only(right: 28), child: child);
       }
       return child;
@@ -332,40 +332,55 @@ class ProxyCard extends StatelessWidget {
         final hasActions = _hasActions;
         final isComputedMatch =
             groupType.isComputedSelected && _isComputedMatch(ref);
+        final isSmartPick =
+            isSelected &&
+            !isComputedMatch &&
+            groupType == GroupType.URLTest &&
+            ref.watch(
+              proxiesStyleSettingProvider.select(
+                (state) => state.delayStability && state.smartTakeover,
+              ),
+            );
         final proxyNameWidget = _buildProxyNameWithIcon(
           ref,
           nameWidget: nameTextWidget,
-          showComputedMark: isComputedMatch,
+          showMark: isComputedMatch || isSmartPick,
         );
-        final card = Stack(
-          children: [
-            CommonCard(
-              radius: 20.0,
-              subtle: true,
-              elevated: false,
-              clipBehavior: Clip.none,
-              onPressed: () => _changeProxy(ref),
-              onLongPress: hasActions ? () => _openActions(context, ref) : null,
-              isSelected: isSelected,
-              child: Container(
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 8,
-                  children: [proxyNameWidget, footerWidget],
-                ),
-              ),
+        final baseCard = CommonCard(
+          radius: 20.0,
+          subtle: true,
+          elevated: false,
+          clipBehavior: Clip.none,
+          onPressed: () => _changeProxy(ref),
+          onLongPress: hasActions ? () => _openActions(context, ref) : null,
+          isSelected: isSelected,
+          child: Container(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 8,
+              children: [proxyNameWidget, footerWidget],
             ),
-            if (isComputedMatch)
-              const Positioned(
-                top: 0,
-                right: 0,
-                child: _ProxyComputedMarkIcon(),
-              ),
-          ],
+          ),
         );
+        final card = isComputedMatch || isSmartPick
+            ? Stack(
+                children: [
+                  baseCard,
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: _ProxyMarkIcon(
+                      isComputedMatch
+                          ? Icons.lock_outline
+                          : Icons.auto_fix_high_outlined,
+                    ),
+                  ),
+                ],
+              )
+            : baseCard;
         if (!hasActions) return card;
         return GestureDetector(
           onSecondaryTapUp: (details) =>
@@ -385,7 +400,7 @@ class _ProxyDesc extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isGroup = ref.watch(
-      groupsProvider.select((groups) => groups.getGroup(proxy.name) != null),
+      groupMapProvider.select((map) => map.containsKey(proxy.name)),
     );
     if (!isGroup) return const SizedBox.shrink();
     final selectedName = ref.watch(
@@ -417,8 +432,10 @@ class _ProxyMetaTag extends StatelessWidget {
   }
 }
 
-class _ProxyComputedMarkIcon extends StatelessWidget {
-  const _ProxyComputedMarkIcon();
+class _ProxyMarkIcon extends StatelessWidget {
+  final IconData icon;
+
+  const _ProxyMarkIcon(this.icon);
 
   @override
   Widget build(BuildContext context) {
@@ -433,7 +450,7 @@ class _ProxyComputedMarkIcon extends StatelessWidget {
           color: colorScheme.secondaryContainer,
         ),
         child: Icon(
-          context.resolveIcon(Icons.lock_outline),
+          context.resolveIcon(icon),
           size: 18,
           color: colorScheme.onSecondaryContainer,
         ),

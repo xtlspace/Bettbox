@@ -36,11 +36,16 @@ _ProxyNode _$ProxyNodeFromJson(Map<String, dynamic> json) => _ProxyNode(
   managed: json['managed'] == null
       ? const NodeBinding(all: true)
       : NodeBinding.fromJson(json['managed'] as Map<String, dynamic>),
+  scriptEnable: json['scriptEnable'] as bool? ?? true,
+  script: json['script'] == null
+      ? const NodeBinding()
+      : NodeBinding.fromJson(json['script'] as Map<String, dynamic>),
   bindings:
       (json['bindings'] as Map<String, dynamic>?)?.map(
         (k, e) => MapEntry(k, NodeBinding.fromJson(e as Map<String, dynamic>)),
       ) ??
       const {},
+  autoConnect: json['autoConnect'] as bool? ?? false,
   warpId: json['warpId'] as String?,
   warpToken: json['warpToken'] as String?,
 );
@@ -53,7 +58,10 @@ Map<String, dynamic> _$ProxyNodeToJson(_ProxyNode instance) =>
       'role': _$NodeRoleEnumMap[instance.role]!,
       'managedEnable': instance.managedEnable,
       'managed': instance.managed,
+      'scriptEnable': instance.scriptEnable,
+      'script': instance.script,
       'bindings': instance.bindings,
+      'autoConnect': instance.autoConnect,
       'warpId': instance.warpId,
       'warpToken': instance.warpToken,
     };
