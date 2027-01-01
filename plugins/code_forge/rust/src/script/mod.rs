@@ -3,6 +3,7 @@ mod console;
 pub use console::LogLine;
 
 use console::{LogBuffer, SharedLogs};
+use rquickjs::context::EvalOptions;
 use rquickjs::{CatchResultExt, CaughtError, Context, Ctx, Function, Object, Runtime, Value};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -194,10 +195,17 @@ fn parse_profile<'js>(ctx: &Ctx<'js>, config: &[u8]) -> rquickjs::Result<Option<
     Ok(Some(value))
 }
 
+fn sloppy() -> EvalOptions {
+    let mut options = EvalOptions::default();
+    options.strict = false;
+    options
+}
+
 pub fn evaluate(
     script: &str,
     config: &[u8],
     custom_options: Option<&str>,
+    profile_name: Option<&str>,
     limits: Limits,
     token: u32,
 ) -> Result<Evaluation, Failure> {
@@ -220,14 +228,14 @@ pub fn evaluate(
             None => Value::new_null(ctx.clone()),
         };
         let source = format!(
-            "(function(__config, __custom) {{ {script}\n;if (__custom && typeof ruleOptionsEnable !== 'undefined') Object.assign(ruleOptionsEnable, __custom);\nreturn {ENTRY}(__config); }})"
+            "(function(__config, __custom, __profileName) {{ {script}\n;if (__custom && typeof ruleOptionsEnable !== 'undefined') Object.assign(ruleOptionsEnable, __custom);\nreturn {ENTRY}(__config, __profileName); }})"
         );
         let entry: Function = ctx
-            .eval(source)
+            .eval_with_options(source, sloppy())
             .catch(&ctx)
             .map_err(|error| sandbox.classify(error, ErrorKind::Syntax))?;
         let result: Value = entry
-            .call((config_value, custom_value))
+            .call((config_value, custom_value, profile_name))
             .catch(&ctx)
             .map_err(|error| sandbox.classify(error, ErrorKind::Runtime))?;
         let result = match result.as_promise() {
@@ -315,7 +323,7 @@ pub fn extract_options(script: &str) -> Result<String, Failure> {
             .map_err(|error| sandbox.classify(error, ErrorKind::Runtime))?;
         let source = format!("(function() {{ {script}\n{EXTRACT_OPTIONS} }})()");
         let result: Value = ctx
-            .eval(source)
+            .eval_with_options(source, sloppy())
             .catch(&ctx)
             .map_err(|error| sandbox.classify(error, ErrorKind::Runtime))?;
         match result.as_string() {

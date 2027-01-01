@@ -94,8 +94,9 @@ Future<void> showScriptCustomOptions(
   required Script script,
   Future<void> Function(Map<String, bool> options)? onSave,
 }) async {
-  await showExtend(
-    context,
+  await showSheet(
+    context: context,
+    props: const SheetProps(initialFraction: 0.86, minFraction: 0.86),
     builder: (_, type) {
       return _ScriptCustomOptionsSheet(
         type: type,
@@ -159,9 +160,13 @@ class __ScriptCustomOptionsSheetState
       _applyData(cached);
       return;
     }
+    final options = globalState.appController.safeRun(
+      silence: false,
+      () => JavaScriptRuntimeManager.extractScriptOptions(widget.script),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.afterRouteTransition(_load);
+      context.afterRouteTransition(() => _load(options));
     });
   }
 
@@ -176,12 +181,8 @@ class __ScriptCustomOptionsSheetState
     _isLoading = false;
   }
 
-  Future<void> _load() async {
-    if (!mounted) return;
-    final data = await globalState.appController.safeRun(
-      silence: false,
-      () => JavaScriptRuntimeManager.extractScriptOptions(widget.script),
-    );
+  Future<void> _load(Future<Map<String, dynamic>?> options) async {
+    final data = await options;
     if (!mounted) return;
     if (data == null) {
       Navigator.of(context).pop();
@@ -316,9 +317,11 @@ class __ScriptCustomOptionsSheetState
                       ? NullStatus(label: appLocalizations.noStatusAvailable)
                       : RepaintBoundary(
                           child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 16,
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              16,
+                              12,
+                              16 + MediaQuery.paddingOf(context).bottom,
                             ),
                             itemCount: displayKeys.length + (split ? 1 : 0),
                             itemBuilder: (_, index) {
@@ -567,8 +570,9 @@ Future<void> showGroupSwitchOptions(
   BuildContext context, {
   required String profileId,
 }) async {
-  await showExtend(
-    context,
+  await showSheet(
+    context: context,
+    props: const SheetProps(initialFraction: 0.86, minFraction: 0.86),
     builder: (_, type) {
       return _GroupSwitchOptionsSheet(type: type, profileId: profileId);
     },
@@ -603,18 +607,18 @@ class _GroupSwitchOptionsSheetState
   void initState() {
     super.initState();
     _mode = ref.read(patchClashConfigProvider).mode;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      context.afterRouteTransition(_load);
-    });
-  }
-
-  Future<void> _load() async {
-    if (!mounted) return;
-    final rawConfig = await globalState.appController.safeRun(
+    final snippet = globalState.appController.safeRun(
       silence: false,
       () => globalState.getProfileSnippet(widget.profileId),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.afterRouteTransition(() => _load(snippet));
+    });
+  }
+
+  Future<void> _load(Future<Map<String, dynamic>?> snippet) async {
+    final rawConfig = await snippet;
     if (!mounted) return;
     if (rawConfig == null) {
       Navigator.of(context).pop();
@@ -784,9 +788,11 @@ class _GroupSwitchOptionsSheetState
                       ? NullStatus(label: appLocalizations.noStatusAvailable)
                       : RepaintBoundary(
                           child: ListView.builder(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 16,
+                            padding: EdgeInsets.fromLTRB(
+                              12,
+                              16,
+                              12,
+                              16 + MediaQuery.paddingOf(context).bottom,
                             ),
                             itemCount: keys.length,
                             itemBuilder: (_, index) {

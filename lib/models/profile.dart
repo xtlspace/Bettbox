@@ -107,6 +107,7 @@ abstract class Profile with _$Profile {
     @Default(false) bool managedStyleApplied,
     String? ageSecretKey,
     @Default(false) bool skipCertVerify,
+    @Default(false) bool directUpdate,
     String? userAgent,
     @Default(false) bool sendDeviceHeaders,
     @JsonKey(name: 'group-switches')
@@ -254,6 +255,10 @@ extension ProfileExtension on Profile {
       ? ProfileType.file
       : ProfileType.url;
 
+  bool get isLocalNodes => id == localProfileId;
+
+  bool get isMergeable => bundle == null && !isLocalNodes;
+
   bool get realAutoUpdate => url.isEmpty == true ? false : autoUpdate;
 
   bool get isManaged => bundle != null ? scriptId == null : managed;
@@ -367,6 +372,7 @@ extension ProfileExtension on Profile {
       final source = await request.fetchProfileSource(
         url,
         downloadPath,
+        directUpdate: directUpdate,
         skipCertVerify: skipCertVerify,
         userAgent: userAgent,
         headers: sendDeviceHeaders

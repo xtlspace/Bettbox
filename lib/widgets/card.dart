@@ -9,6 +9,7 @@ import 'package:bett_box/widgets/wallpaper.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'text.dart';
+import 'tv_focus.dart';
 
 class Info {
   final String label;
@@ -18,20 +19,57 @@ class Info {
   const Info({required this.label, this.iconData, this.style});
 }
 
+class TapMargin extends StatelessWidget {
+  final EdgeInsetsGeometry margin;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  const TapMargin({
+    super.key,
+    required this.margin,
+    required this.onTap,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: onTap,
+      child: Padding(padding: margin, child: child),
+    );
+  }
+}
+
 class InfoHeader extends StatelessWidget {
   final Info info;
   final List<Widget> actions;
+  final Widget? corner;
   final EdgeInsetsGeometry? padding;
 
   const InfoHeader({
     super.key,
     required this.info,
     this.padding,
+    this.corner,
     List<Widget>? actions,
   }) : actions = actions ?? const [];
 
   @override
   Widget build(BuildContext context) {
+    final corner = this.corner;
+    final header = _buildHeader(context);
+    if (corner == null) return header;
+    return Row(
+      children: [
+        Expanded(child: header),
+        corner,
+      ],
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
     return Padding(
       padding: padding ?? baseInfoEdgeInsets,
       child: Row(
@@ -70,7 +108,7 @@ class InfoHeader extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 8),
+          if (corner == null) const SizedBox(width: 8),
           Row(
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.end,
@@ -382,11 +420,14 @@ class CommonCard extends StatelessWidget {
     }
 
     final card = isInteractive
-        ? _InteractiveCard(
-            onPressed: onPressed,
+        ? TvLongPress(
             onLongPress: onLongPress,
-            selected: _selectable ? isSelected : null,
-            builder: buildCard,
+            child: _InteractiveCard(
+              onPressed: onPressed,
+              onLongPress: onLongPress,
+              selected: _selectable ? isSelected : null,
+              builder: buildCard,
+            ),
           )
         : buildCard(context, const <WidgetState>{});
 

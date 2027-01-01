@@ -15,6 +15,7 @@ import 'package:bett_box/providers/providers.dart';
 import 'package:bett_box/state.dart';
 import 'package:bett_box/widgets/app_update_dialog.dart';
 import 'package:bett_box/widgets/dialog.dart';
+import 'package:bett_box/widgets/disclaimer.dart';
 import 'package:bett_box/widgets/input.dart';
 import 'package:collection/collection.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -262,6 +263,7 @@ class AppController {
 
     if (wasRunning) {
       await globalState.handleStart([updateRunTime, updateTraffic]);
+      stopIfUnreachable();
       _scheduleCheckIpRefresh();
       _backgroundLoad();
     }
@@ -283,7 +285,6 @@ class AppController {
       if (globalState.isStart && !_ref.read(runTimeProvider.notifier).isStart) {
         _ref.read(runTimeProvider.notifier).value = 0;
       }
-      if (globalState.isStart) _scheduleUpdateCheck();
       unawaited(_autoDownloadAppUpdate());
     } else {
       await globalState.handleStop();
@@ -294,6 +295,24 @@ class AppController {
       _ref.read(runTimeProvider.notifier).value = null;
       addCheckIpNumDebounce();
     }
+  }
+
+  bool get _isUnreachable =>
+      system.isDesktop &&
+      globalState.isStart &&
+      !_ref.read(realTunEnableProvider) &&
+      _ref.read(blockedMixedPortProvider) ==
+          _ref.read(patchClashConfigProvider).mixedPort;
+
+  void stopIfUnreachable() {
+    if (!_isUnreachable) return;
+    Zone.root.run(() {
+      unawaited(
+        _coreLifecycleLock.synchronized(() async {
+          if (_isUnreachable) await _updateStatus(false);
+        }),
+      );
+    });
   }
 
   Future<void> _fastStart() async {
@@ -587,6 +606,7 @@ class AppController {
       if (!hasAdmin && _canPromptAdmin != true) {
         commonPrint.log('TUN disabled, authorization prompt skipped');
         _ref.read(realTunEnableProvider.notifier).value = false;
+        stopIfUnreachable();
         return Result.success(false);
       }
       final code = await system.authorizeCore();
@@ -611,6 +631,7 @@ class AppController {
       }
     }
     _ref.read(realTunEnableProvider.notifier).value = enableTun;
+    stopIfUnreachable();
     return Result.success(enableTun);
   }
 
